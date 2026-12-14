@@ -932,4 +932,3 @@ HALAMAN = [
     st.Page(hal_kesimpulan, title="Kesimpulan", url_path="kesimpulan"),
 ]
 st.navigation(HALAMAN, position="top").run()
-```[cite: 1]
