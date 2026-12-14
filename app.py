@@ -24,10 +24,10 @@ st.set_page_config(page_title="Segmentasi Kartu Kredit", page_icon="💳", layou
 DATA_URL = ("https://raw.githubusercontent.com/CSML1000-Winter2021-GroupA/credit-card-clustering/"
             "5d053bbe5dd900c18bf4e5ae0c90c75ca9efead9/data/CC%20GENERAL.csv")
 
-# ---------------------------------------------------------------- tema platinum
-BG, PLAT, SILVER, STEEL, INK, ACCENT = "#F1F1EF", "#E5E4E2", "#C4C6CA", "#6B707A", "#1D2026", "#41516B"
-PANEL, GRID = "#FBFBFA", "#E2E2E0"
-DIVERGING = [[0, "#2860A8"], [0.5, "#EDEDEB"], [1, "#A8403A"]]
+# ---------------------------------------------------------------- tema hitam & silver
+BG, PLAT, SILVER, STEEL, INK, ACCENT = "#08090B", "#121419", "#C8CDD5", "#8F96A3", "#E8EBF0", "#D4D8E0"
+PANEL, GRID = "#101217", "#232730"
+DIVERGING = [[0, "#5B94E5"], [0.5, "#1A1D24"], [1, "#D6655E"]]
 
 FITUR_TURUNAN = ["CREDIT_UTIL", "PAYMENT_RATIO", "CASH_SHARE", "INST_SHARE", "AVG_TICKET"]
 FITUR_FINAL = ["BALANCE", "BALANCE_FREQUENCY", "CREDIT_LIMIT", "PURCHASES_FREQUENCY",
@@ -38,16 +38,16 @@ KOLOM_PROFIL = ["BALANCE", "PURCHASES", "INSTALLMENTS_PURCHASES", "CASH_ADVANCE"
 
 SEGMEN = {
     "Revolver Pembelian": dict(
-        warna="#2860A8", ciri="Sering berbelanja dengan saldo besar dan jarang melunasi penuh.",
+        warna="#6EA8FE", ciri="Sering berbelanja dengan saldo besar dan jarang melunasi penuh.",
         aksi="Tawarkan konversi saldo ke cicilan dan pantau rasio pembayaran agar tidak menjadi gagal bayar."),
     "Pengguna Cash Advance": dict(
-        warna="#9C3458", ciri="Tidak berbelanja, menarik tunai, utilisasi tinggi.",
+        warna="#E06C94", ciri="Tidak berbelanja, menarik tunai, utilisasi tinggi.",
         aksi="Pemantauan risiko ketat, tawarkan pembiayaan berbunga lebih rendah, dorong pemakaian untuk belanja."),
     "Transactor (Pelunas Tagihan)": dict(
-        warna="#17A08C", ciri="Paling sering berbelanja, banyak cicilan, saldo kecil.",
+        warna="#3AD2B8", ciri="Paling sering berbelanja, banyak cicilan, saldo kecil.",
         aksi="Pertahankan dengan reward dan cicilan 0%, pertimbangkan kenaikan limit terukur."),
     "Pengguna Pasif": dict(
-        warna="#B87700", ciri="Saldo hampir tidak bergerak dan belanja jarang.",
+        warna="#E5B24C", ciri="Saldo hampir tidak bergerak dan belanja jarang.",
         aksi="Program aktivasi: cashback transaksi pertama dan promo merchant."),
 }
 
@@ -83,20 +83,61 @@ TEKS = {
 
 st.markdown(f"""<style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap');
-.stApp{{background:linear-gradient(180deg,{BG},{PLAT});color:{INK};}}
-.stApp,.stMarkdown p,.stMarkdown li,h1,h2,h3{{font-family:'Manrope',sans-serif;}}
-header[data-testid="stHeader"]{{background:rgba(241,241,239,.9);backdrop-filter:blur(10px);
-  border-bottom:1px solid {SILVER};}}
+.stApp{{background:radial-gradient(circle at 18% 0%,#1B1F27 0%,{PLAT} 36%,{BG} 100%);color:{INK};}}
+.stApp,.stMarkdown p,.stMarkdown li,h1,h2,h3,label,span,div{{font-family:'Manrope',sans-serif;}}
+header[data-testid="stHeader"]{{background:rgba(8,9,11,.86);backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(200,205,213,.24);}}
 .block-container{{max-width:1360px;padding-top:4.5rem;animation:masuk .6s ease-out;}}
+h1,h2,h3{{color:#F3F5F8;}}
 h2{{letter-spacing:-.02em;font-weight:800;}}
 .kicker{{color:{STEEL};letter-spacing:.18em;font-size:.72rem;font-weight:700;text-transform:uppercase;
   margin-bottom:-.4rem;}}
-.ins{{background:linear-gradient(135deg,#FFFFFF,#ECECEA 55%,#FAFAF9);border:1px solid {SILVER};
-  border-left:4px solid {ACCENT};border-radius:14px;padding:4px 20px;margin:.4rem 0 1.4rem;}}
-[data-testid="stMetric"]{{background:linear-gradient(135deg,#FFFFFF,#E9E9E7 60%,#FBFBFA);
-  border:1px solid {SILVER};border-radius:16px;padding:14px 18px;transition:.25s;}}
-[data-testid="stMetric"]:hover{{transform:translateY(-4px);box-shadow:0 12px 24px rgba(29,32,38,.12);}}
-[data-testid="stPlotlyChart"]{{background:{PANEL};box-shadow:0 0 0 1px {SILVER};border-radius:16px;}}
+.ins{{position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#171A21 0%,#0E1015 58%,#1C2029 100%);
+  border:1px solid rgba(200,205,213,.26);border-left:4px solid {SILVER};
+  border-radius:14px;padding:4px 20px;margin:.4rem 0 1.4rem;color:{INK};
+  transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .2s,box-shadow .25s;}}
+.ins::after{{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(110deg,transparent 30%,rgba(220,225,235,.09) 50%,transparent 70%);
+  transform:translateX(-110%);transition:transform .65s ease;}}
+.ins:hover{{border-color:rgba(226,230,238,.55);box-shadow:0 12px 28px rgba(0,0,0,.48);}}
+.ins:hover::after{{transform:translateX(110%);}}
+.ins:active{{transform:scale(.992);}}
+[data-testid="stMetric"]{{position:relative;overflow:hidden;
+  background:linear-gradient(145deg,#191C24 0%,#0D0F14 60%,#1F232D 100%);
+  border:1px solid rgba(200,205,213,.28);border-radius:16px;padding:14px 18px;
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s;cursor:pointer;}}
+[data-testid="stMetric"] label{{color:{STEEL}!important;}}
+[data-testid="stMetricValue"]{{color:#F5F7FA!important;}}
+[data-testid="stMetric"]:hover{{transform:translateY(-4px);border-color:{SILVER};
+  box-shadow:0 14px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18);}}
+[data-testid="stMetric"]:active{{transform:translateY(0) scale(.965);
+  box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 2px 6px rgba(0,0,0,.55);}}
+[data-testid="stPlotlyChart"]{{background:linear-gradient(180deg,#12151C,#0D0F14);
+  box-shadow:0 0 0 1px rgba(200,205,213,.22),0 14px 32px rgba(0,0,0,.42);border-radius:16px;
+  transition:box-shadow .25s ease,transform .25s ease;}}
+[data-testid="stPlotlyChart"]:hover{{box-shadow:0 0 0 1px rgba(218,223,232,.48),0 18px 36px rgba(0,0,0,.55);}}
+.stButton button,.stDownloadButton button,.stFormSubmitButton button,[data-testid="stPageLink"] a{{
+  background:linear-gradient(135deg,#232732,#12141A)!important;color:#F2F4F8!important;
+  border:1px solid rgba(200,205,213,.38)!important;border-radius:12px!important;
+  transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .2s,border-color .2s,background .2s!important;}}
+.stButton button:hover,.stDownloadButton button:hover,.stFormSubmitButton button:hover,[data-testid="stPageLink"] a:hover{{
+  transform:translateY(-2px);border-color:#FFFFFF!important;
+  background:linear-gradient(135deg,#2F3442,#181B23)!important;
+  box-shadow:0 10px 22px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.15)!important;}}
+.stButton button:active,.stDownloadButton button:active,.stFormSubmitButton button:active,[data-testid="stPageLink"] a:active{{
+  transform:translateY(1px) scale(.96)!important;
+  box-shadow:0 2px 6px rgba(0,0,0,.65),inset 0 2px 6px rgba(0,0,0,.55)!important;}}
+button[data-baseweb="tab"]{{color:{STEEL}!important;transition:transform .16s,color .2s,background .2s!important;}}
+button[data-baseweb="tab"]:hover{{color:#FFFFFF!important;transform:translateX(2px);}}
+button[data-baseweb="tab"]:active{{transform:scale(.96);}}
+button[data-baseweb="tab"][aria-selected="true"]{{color:#FFFFFF!important;}}
+[data-baseweb="slider"] [role="slider"]{{background:{SILVER}!important;border:2px solid #08090B!important;
+  box-shadow:0 0 10px rgba(212,216,224,.55)!important;transition:transform .14s ease,box-shadow .14s ease!important;}}
+[data-baseweb="slider"] [role="slider"]:hover{{transform:scale(1.22)!important;}}
+[data-baseweb="slider"] [role="slider"]:active{{transform:scale(1.36)!important;
+  box-shadow:0 0 0 8px rgba(200,205,213,.22)!important;}}
+code{{background:#1B1F27!important;color:#E4E8F0!important;border:1px solid rgba(200,205,213,.18);}}
 @keyframes masuk{{from{{opacity:0;transform:translateY(14px)}}}}
 @media (prefers-reduced-motion:reduce){{.block-container{{animation:none}}}}
 </style>""", unsafe_allow_html=True)
@@ -199,9 +240,9 @@ def gaya(fig, tinggi=400):
     fig.update_layout(height=tinggi, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       font=dict(color=INK, family="Manrope, sans-serif"), legend_title_text="",
                       margin=dict(l=70, r=25, t=50, b=55),
-                      hoverlabel=dict(bgcolor="#FFFFFF", font_color=INK, bordercolor=SILVER))
-    fig.update_xaxes(gridcolor=GRID, zerolinecolor=SILVER, automargin=True)
-    fig.update_yaxes(gridcolor=GRID, zerolinecolor=SILVER, automargin=True)
+                      hoverlabel=dict(bgcolor="#151820", font_color="#F2F4F8", bordercolor=SILVER))
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor="#3A404D", automargin=True)
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor="#3A404D", automargin=True)
     return fig
 
 
@@ -238,41 +279,52 @@ BERANDA = r"""<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Manrope',sans-serif;color:#1D2026;background:transparent;overflow:hidden;padding:2px}
-.panel{position:relative;border:1px solid #C4C6CA;border-radius:28px;overflow:hidden;
-  background:linear-gradient(120deg,#FFFFFF 0%,#E5E4E2 28%,#F8F8F7 46%,#D8D9DB 68%,#F3F3F1 100%);
+body{font-family:'Manrope',sans-serif;color:#E8EBF0;background:transparent;overflow:hidden;padding:2px}
+.panel{position:relative;border:1px solid rgba(200,205,213,.32);border-radius:28px;overflow:hidden;
+  background:linear-gradient(125deg,#07080B 0%,#14171F 26%,#0B0D11 48%,#222631 70%,#0A0C10 100%);
   background-size:260% 260%;animation:logam 14s ease-in-out infinite alternate;
-  box-shadow:inset 0 1px 0 #fff,0 18px 40px rgba(29,32,38,.10)}
+  box-shadow:inset 0 1px 0 rgba(232,235,240,.22),0 22px 48px rgba(0,0,0,.55)}
 .kepala{text-align:center;padding:42px 24px 6px}
-.kicker{font-size:12px;letter-spacing:.3em;font-weight:700;color:#6B707A}
+.kicker{font-size:12px;letter-spacing:.3em;font-weight:700;color:#9AA2B0}
 h1{font-size:clamp(30px,4.6vw,62px);line-height:1.08;letter-spacing:-.035em;font-weight:800;margin:12px auto;
-  background:linear-gradient(100deg,#1D2026 20%,#7D838F 40%,#1D2026 60%);background-size:250% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 7s linear infinite}
-.sub{color:#565B66;max-width:640px;margin:0 auto;line-height:1.7}
-.mode{display:inline-flex;gap:4px;background:#E5E4E2;border:1px solid #C4C6CA;border-radius:40px;padding:5px;
-  margin-top:22px;flex-wrap:wrap;justify-content:center}
+  background:linear-gradient(100deg,#7E8594 12%,#F7F9FC 38%,#9EA6B5 54%,#F2F5FA 74%,#7E8594 92%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:kilau 7s linear infinite}
+.sub{color:#A3AAB8;max-width:640px;margin:0 auto;line-height:1.7}
+.mode{display:inline-flex;gap:4px;background:#0C0E13;border:1px solid rgba(200,205,213,.28);border-radius:40px;
+  padding:5px;margin-top:22px;flex-wrap:wrap;justify-content:center}
 button{font-family:inherit;border:0;background:transparent;border-radius:30px;padding:9px 18px;font-weight:700;
-  font-size:13px;color:#565B66;cursor:pointer;transition:.25s}
-button.on{background:#1D2026;color:#F8F8F7;box-shadow:0 6px 14px rgba(29,32,38,.25)}
-.kanvas{position:relative;height:440px}
-canvas{width:100%;height:100%;display:block;cursor:crosshair}
-.tip{position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #C4C6CA;border-radius:12px;
-  padding:9px 13px;font-size:12px;line-height:1.6;box-shadow:0 10px 24px rgba(29,32,38,.16);white-space:nowrap;z-index:5}
-.ket{text-align:center;font-size:12px;color:#6B707A;padding:0 16px 18px;min-height:36px}
+  font-size:13px;color:#9CA3B2;cursor:pointer;transition:transform .16s cubic-bezier(.22,1,.36,1),background .2s,color .2s,box-shadow .2s}
+button:hover{color:#FFFFFF;background:rgba(200,205,213,.10)}
+button:active{transform:scale(.92)}
+button.on{background:linear-gradient(135deg,#F0F3F8,#AEB5C2);color:#090A0E;
+  box-shadow:0 6px 16px rgba(200,205,213,.25)}
+.kanvas{position:relative;height:440px;touch-action:none}
+canvas{width:100%;height:100%;display:block;cursor:grab}
+canvas:active{cursor:grabbing}
+.tip{position:absolute;display:none;pointer-events:none;background:#12151C;color:#E8EBF0;
+  border:1px solid rgba(200,205,213,.42);border-radius:12px;padding:9px 13px;font-size:12px;line-height:1.6;
+  box-shadow:0 12px 28px rgba(0,0,0,.62);white-space:nowrap;z-index:5}
+.ket{text-align:center;font-size:12px;color:#9BA3B2;padding:0 16px 18px;min-height:36px}
 .kartu{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
-.k{position:relative;overflow:hidden;background:linear-gradient(145deg,#FFFFFF,#E7E7E5 55%,#FAFAF9);
-  border:1px solid #C4C6CA;border-radius:20px;padding:20px;cursor:pointer;transition:.3s;animation:naik .7s both}
+.k{--mx:50%;--my:50%;position:relative;overflow:hidden;
+  background:radial-gradient(240px circle at var(--mx) var(--my),rgba(220,226,238,.16),transparent 65%),
+    linear-gradient(145deg,#171A22,#0D0F14 58%,#1D212B);
+  border:1px solid rgba(200,205,213,.28);border-radius:20px;padding:20px;cursor:pointer;
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .25s,border-color .25s;animation:naik .7s both}
 .k::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--c)}
 .k::after{content:"";position:absolute;top:-60%;left:-70%;width:40%;height:220%;transform:rotate(22deg);
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);transition:left .7s}
-.k:hover,.k.pilih{transform:translateY(-6px);box-shadow:0 16px 32px rgba(29,32,38,.16);border-color:var(--c)}
+  background:linear-gradient(90deg,transparent,rgba(232,236,245,.26),transparent);transition:left .7s}
+.k:hover,.k.pilih{transform:translateY(-6px);box-shadow:0 18px 34px rgba(0,0,0,.6);border-color:var(--c)}
 .k:hover::after{left:140%}
-.k h3{font-size:14px;display:flex;gap:8px;align-items:center;min-height:38px}
+.k:active{transform:translateY(-1px) scale(.965)}
+.k h3{font-size:14px;color:#F3F5F9;display:flex;gap:8px;align-items:center;min-height:38px}
 .k h3 i{flex:0 0 11px;height:11px;border-radius:50%;background:var(--c)}
-.k .p{font-size:40px;font-weight:800;letter-spacing:-.03em}
-.k .j{font-size:12px;color:#6B707A;margin-bottom:10px}
-.k dl{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:12px;border-top:1px solid #C4C6CA;padding-top:10px}
-.k dt{color:#6B707A}.k dd{font-weight:700;text-align:right}
+.k .p{font-size:40px;font-weight:800;letter-spacing:-.03em;color:#FFFFFF}
+.k .j{font-size:12px;color:#9CA4B2;margin-bottom:10px}
+.k dl{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:12px;
+  border-top:1px solid rgba(200,205,213,.22);padding-top:10px}
+.k dt{color:#969EAD}.k dd{font-weight:700;text-align:right;color:#EAEDF3}
 @keyframes logam{to{background-position:100% 100%}}
 @keyframes kilau{to{background-position:-250% 0}}
 @keyframes naik{from{opacity:0;translate:0 22px}}
@@ -303,6 +355,7 @@ const urut=grup.flat(), acak=P.map((_,i)=>[Math.sqrt(((i*7919)%N)/N),i*2.399963]
 const batas=k=>{const a=P.map(p=>p[k]).sort((u,v)=>u-v);return [a[0],a[N-1]]};
 const bx=batas(2), by=batas(3);
 let W,H,mode='awan',sorot=-1,kunci=-1,t=0;
+let seret=false,px=-999,py=-999,vx=0,vy=0,geserX=0,geserY=0,gelombang=null;
 const KET={awan:'Sebelum segmentasi: semua nasabah bercampur.',
   segmen:'K-Means (K = 4) mengelompokkan nasabah menurut cara memakai kartunya. Luas lingkaran sebanding dengan jumlah.',
   pca:'Posisi asli pada PC1 (kanan = makin membawa saldo dan cash advance) dan PC2 (atas/bawah = intensitas belanja).',
@@ -322,18 +375,34 @@ function susun(){
 }
 function gambar(){
   t+=tenang?0:.0016;
+  geserX*=.94;geserY*=.94;vx*=.88;vy*=.88;
   if(mode==='awan'){const rx=W*.46,ry=H*.45;for(let i=0;i<N;i++){const [r,a]=acak[i];
       tuju[2*i]=W/2+r*rx*Math.cos(a+t*(1.6-r));tuju[2*i+1]=H/2+r*ry*Math.sin(a+t*(1.6-r));}}
-  for(let i=0;i<2*N;i++) pos[i]+=(tuju[i]-pos[i])*(tenang?1:.075);
+  for(let i=0;i<N;i++){
+    const ix=2*i,iy=ix+1;
+    let tx=tuju[ix]+geserX,ty=tuju[iy]+geserY;
+    if(seret){
+      const dx=pos[ix]-px,dy=pos[iy]-py,d2=dx*dx+dy*dy;
+      if(d2<14400&&d2>1){const f=(1-Math.sqrt(d2)/120)*18;tx+=dx/Math.sqrt(d2)*f+vx*.45;ty+=dy/Math.sqrt(d2)*f+vy*.45;}
+    }
+    pos[ix]+=(tx-pos[ix])*(tenang?1:.085);
+    pos[iy]+=(ty-pos[iy])*(tenang?1:.085);
+  }
   x.clearRect(0,0,W,H);
   const aktif=kunci>=0?kunci:sorot, u=W<700?2:2.6;
-  grup.forEach((g,s)=>{x.fillStyle=(mode==='awan'&&aktif<0)?'#8A8F98':S[s].warna;
-    x.globalAlpha=aktif<0?.8:(aktif===s?.95:.08);
+  grup.forEach((g,s)=>{x.fillStyle=(mode==='awan'&&aktif<0)?'#B8C0CC':S[s].warna;
+    x.globalAlpha=aktif<0?.82:(aktif===s?.95:.08);
     for(const i of g) x.fillRect(pos[2*i]-u/2,pos[2*i+1]-u/2,u,u);});
+  if(gelombang){
+    gelombang.r+=14;gelombang.a*=.91;
+    x.globalAlpha=gelombang.a;x.strokeStyle='#E6EBF2';x.lineWidth=1.8;
+    x.beginPath();x.arc(gelombang.x,gelombang.y,gelombang.r,0,Math.PI*2);x.stroke();
+    if(gelombang.a<.02)gelombang=null;
+  }
   x.globalAlpha=1;
-  if(mode==='segmen'){const kol=W<700?2:4,br=Math.ceil(4/kol);x.textAlign='center';x.fillStyle='#1D2026';
+  if(mode==='segmen'){const kol=W<700?2:4,br=Math.ceil(4/kol);x.textAlign='center';x.fillStyle='#E8EBF0';
     x.font='700 12px Manrope,sans-serif';
-    S.forEach((s,n)=>x.fillText(s.pendek+' · '+s.porsi,W/kol*(n%kol+.5),H/br*(Math.floor(n/kol)+1)-12));}
+    S.forEach((s,n)=>x.fillText(s.pendek+' · '+s.porsi,W/kol*(n%kol+.5)+geserX,H/br*(Math.floor(n/kol)+1)-12+geserY));}
   requestAnimationFrame(gambar);
 }
 function ukur(){const d=devicePixelRatio||1,r=cv.getBoundingClientRect();W=r.width;H=r.height;
@@ -344,18 +413,25 @@ let putar=tenang?0:setInterval(()=>{const u=['awan','segmen','pca','porsi'];sete
 const henti=()=>clearInterval(putar);
 document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{henti();setel(b.dataset.m)});
 const uang=v=>'$'+v.toLocaleString('id-ID');
-cv.onmousemove=e=>{henti();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let dk=81,pilih=-1;
+cv.onpointerdown=e=>{henti();seret=true;const r=cv.getBoundingClientRect();px=e.clientX-r.left;py=e.clientY-r.top;
+  gelombang={x:px,y:py,r:8,a:.75};};
+addEventListener('pointerup',()=>{seret=false;});
+cv.onpointermove=e=>{henti();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  if(seret){vx=mx-px;vy=my-py;geserX=Math.max(-55,Math.min(55,geserX+vx*.45));geserY=Math.max(-35,Math.min(35,geserY+vy*.45));px=mx;py=my;}
+  let dk=81,pilih=-1;
   for(let i=0;i<N;i++){if(kunci>=0&&P[i][1]!==kunci)continue;const d=(pos[2*i]-mx)**2+(pos[2*i+1]-my)**2;if(d<dk){dk=d;pilih=i}}
   if(pilih<0){tip.style.display='none';return}const p=P[pilih];
   tip.innerHTML=`<b>${p[0]}</b><br><span style="color:${S[p[1]].warna}">●</span> ${S[p[1]].nama}<br>Saldo ${uang(p[4])}<br>Belanja ${uang(p[5])}<br>Cash advance ${uang(p[6])}`;
   tip.style.display='block';tip.style.left=Math.min(mx+14,W-tip.offsetWidth-6)+'px';
   tip.style.top=Math.min(my+14,H-tip.offsetHeight-6)+'px';};
-cv.onmouseleave=()=>tip.style.display='none';
+cv.onpointerleave=()=>tip.style.display='none';
 document.getElementById('kartu').innerHTML=S.map((s,n)=>`<div class="k" style="--c:${s.warna};animation-delay:${n*.12}s">
   <h3><i></i>${s.nama}</h3><div class="p">${s.porsi}</div><div class="j">${s.n} nasabah. ${s.ciri}</div>
   <dl><dt>Saldo (median)</dt><dd>${s.saldo}</dd><dt>Belanja (median)</dt><dd>${s.belanja}</dd>
   <dt>Cash advance (median)</dt><dd>${s.tarik}</dd><dt>Utilisasi (median)</dt><dd>${s.util}</dd></dl></div>`).join('');
-document.querySelectorAll('.k').forEach((k,n)=>{k.onmouseenter=()=>sorot=n;k.onmouseleave=()=>sorot=-1;
+document.querySelectorAll('.k').forEach((k,n)=>{
+  k.onmousemove=e=>{const r=k.getBoundingClientRect();k.style.setProperty('--mx',(e.clientX-r.left)+'px');k.style.setProperty('--my',(e.clientY-r.top)+'px');};
+  k.onmouseenter=()=>sorot=n;k.onmouseleave=()=>sorot=-1;
   k.onclick=()=>{henti();kunci=kunci===n?-1:n;document.querySelectorAll('.k').forEach((e,i)=>e.classList.toggle('pilih',i===kunci));
     if(kunci>=0&&mode==='awan')setel('segmen');};});
 addEventListener('resize',ukur);ukur();
@@ -443,7 +519,7 @@ def hal_data():
                         subplot_titles=[f"{k} (asli)" for k in kol] + [f"{k} (log1p)" for k in kol])
     for i, k in enumerate(kol):
         fig.add_trace(go.Box(y=df[k], marker_color=STEEL, name=k, boxpoints="outliers"), 1, i + 1)
-        fig.add_trace(go.Box(y=np.log1p(df[k]), marker_color="#2860A8", name=k), 2, i + 1)
+        fig.add_trace(go.Box(y=np.log1p(df[k]), marker_color="#6EA8FE", name=k), 2, i + 1)
     fig.update_layout(showlegend=False)
     fig.update_xaxes(showticklabels=False)
     fig.update_annotations(font_size=12)
@@ -474,7 +550,7 @@ def hal_eda():
         r, c = i // 3 + 1, i % 3 + 1
         fig.add_trace(go.Bar(x=(tepi[:-1] + tepi[1:]) / 2, y=isi, width=np.diff(tepi) * .9, marker_color=ACCENT,
                              hovertemplate="%{x:,.1f}: %{y} nasabah<extra></extra>"), r, c)
-        fig.add_vline(x=df[k].median(), line_dash="dash", line_color="#A8403A", row=r, col=c)
+        fig.add_vline(x=df[k].median(), line_dash="dash", line_color="#D6655E", row=r, col=c)
     fig.update_layout(showlegend=False)
     fig.update_annotations(font_size=12)
     grafik(fig, 580)
@@ -532,9 +608,9 @@ def hal_fitur():
     awal, akhir = df[FITUR_FINAL].skew(), np.log1p(df[FITUR_FINAL]).skew()
     fig = go.Figure()
     for f in FITUR_FINAL:
-        fig.add_scatter(x=[awal[f], akhir[f]], y=[f, f], mode="lines", line=dict(color=SILVER, width=3),
+        fig.add_scatter(x=[awal[f], akhir[f]], y=[f, f], mode="lines", line=dict(color="#49505F", width=3),
                         showlegend=False, hoverinfo="skip")
-    for nama, data, w in [("Asli", awal, "#B87700"), ("log1p", akhir, "#2860A8")]:
+    for nama, data, w in [("Asli", awal, "#E5B24C"), ("log1p", akhir, "#6EA8FE")]:
         fig.add_scatter(x=data.values, y=data.index, mode="markers", name=nama,
                         marker=dict(size=11, color=w, line=dict(width=2, color=PANEL)))
     fig.update_xaxes(title="Skewness")
@@ -551,7 +627,7 @@ def hal_fitur():
     pc = [f"PC{i + 1}" for i in range(len(var_ratio))]
     fig = go.Figure([go.Bar(x=pc, y=var_ratio * 100, name="Varians tiap komponen", marker_color=ACCENT),
                      go.Scatter(x=pc, y=np.cumsum(var_ratio) * 100, name="Varians kumulatif",
-                                mode="lines+markers", line=dict(color="#B87700", width=2))])
+                                mode="lines+markers", line=dict(color="#E5B24C", width=2))])
     fig.update_yaxes(title="Varians (%)")
     fig.update_layout(legend=dict(orientation="h", y=1.1))
     grafik(fig, 380)
@@ -569,7 +645,7 @@ def sebaran_2d(label, judul_grafik, palet):
     for k in range(4):
         m = label == k
         fig.add_trace(go.Scattergl(x=PC[m, 0], y=PC[m, 1], mode="markers", name=f"Cluster {k}",
-                                   marker=dict(size=4, color=palet[k], opacity=.6)))
+                                   marker=dict(size=4, color=palet[k], opacity=.65)))
     fig.update_layout(title=judul_grafik, legend=dict(orientation="h", y=-.18))
     fig.update_xaxes(title="PC1")
     fig.update_yaxes(title="PC2")
@@ -588,7 +664,7 @@ def hal_model():
         grafik(fig, 360)
     with b:
         fig = px.line(ev, x="k", y="K-Means", markers=True, title="Silhouette K-Means",
-                      color_discrete_sequence=["#2860A8"], labels={"K-Means": "silhouette"})
+                      color_discrete_sequence=["#6EA8FE"], labels={"K-Means": "silhouette"})
         grafik(fig, 360)
     tabel(ev[["k", "inertia", "K-Means", "penurunan_inertia"]].rename(columns={"K-Means": "silhouette"}).round(3),
           hide_index=True)
@@ -624,7 +700,7 @@ def hal_model():
     silang = pd.crosstab(df["CLUSTER"].to_numpy(), k3)
     silang.index = [f"K4 cluster {i}" for i in silang.index]
     silang.columns = [f"K3 cluster {i}" for i in silang.columns]
-    peta_panas(silang, 340, teks="d", skala=[[0, "#F1F1EF"], [1, "#41516B"]], tengah=None)
+    peta_panas(silang, 340, teks="d", skala=[[0, "#12151C"], [1, "#C8CDD5"]], tengah=None)
     insight("keputusan")
 
     bagian("Pemodelan", "K-Means vs Hierarchical Ward")
@@ -638,12 +714,12 @@ def hal_model():
     a, b = st.columns(2)
     with a:
         fig = px.bar(ukuran, barmode="group", text_auto=True, title="Ukuran cluster",
-                     color_discrete_sequence=["#2860A8", "#B87700"], labels={"index": "", "value": "Nasabah"})
+                     color_discrete_sequence=["#6EA8FE", "#E5B24C"], labels={"index": "", "value": "Nasabah"})
         fig.update_layout(legend=dict(orientation="h", y=-.15))
         grafik(fig, 400)
     with b:
         fig = px.line(ev[ev["k"] <= 8], x="k", y=["K-Means", "Hierarchical Ward"], markers=True,
-                      title="Silhouette untuk beberapa k", color_discrete_sequence=["#2860A8", "#B87700"],
+                      title="Silhouette untuk beberapa k", color_discrete_sequence=["#6EA8FE", "#E5B24C"],
                       labels={"value": "silhouette"})
         fig.update_layout(legend=dict(orientation="h", y=-.2))
         grafik(fig, 400)
@@ -669,16 +745,16 @@ def hal_model():
         m = (df["SEGMEN"] == s).to_numpy()
         fig.add_scatter3d(x=PC[m, 0], y=PC[m, 1], z=PC[m, 2], mode="markers", name=s, text=df.index[m],
                           hovertemplate="%{text}<extra>" + s + "</extra>",
-                          marker=dict(size=2.2, color=warna[s], opacity=.75))
+                          marker=dict(size=2.2, color=warna[s], opacity=.78))
     fig.frames = [go.Frame(layout=dict(scene_camera_eye=dict(x=1.7 * np.cos(t), y=1.7 * np.sin(t), z=.8)))
                   for t in np.linspace(0, 2 * np.pi, 90)]
-    sumbu = dict(backgroundcolor=PANEL, gridcolor=SILVER, color=STEEL)
+    sumbu = dict(backgroundcolor=PANEL, gridcolor=GRID, color=STEEL)
     fig.update_layout(
         scene=dict(xaxis=dict(title="PC1", **sumbu), yaxis=dict(title="PC2", **sumbu),
                    zaxis=dict(title="PC3", **sumbu), camera_eye=dict(x=1.7, y=0, z=.8)),
         legend=dict(orientation="h", y=0, itemsizing="constant"),
         updatemenus=[dict(type="buttons", direction="left", showactive=False, x=0, y=1.06, xanchor="left",
-                          bgcolor="#FFFFFF", buttons=[
+                          bgcolor="#181C24", font=dict(color="#F2F4F8"), buttons=[
             dict(label="▶ Putar", method="animate", args=[None, dict(
                 frame=dict(duration=80, redraw=True), transition=dict(duration=0), fromcurrent=True)]),
             dict(label="⏸ Jeda", method="animate", args=[[None], dict(
@@ -697,7 +773,8 @@ def hal_segmen():
     with a:
         fig = go.Figure(go.Pie(labels=urutan, values=[jumlah[s] for s in urutan], hole=.66, sort=False,
                                marker=dict(colors=[warna[s] for s in urutan], line=dict(color=PANEL, width=3))))
-        fig.add_annotation(text=f"<b>{ribuan(len(df))}</b><br>nasabah", showarrow=False, font_size=18)
+        fig.add_annotation(text=f"<b>{ribuan(len(df))}</b><br>nasabah", showarrow=False, font_size=18,
+                           font_color="#F2F4F8")
         fig.update_layout(legend=dict(orientation="h", y=-.05))
         grafik(fig, 400)
     with b:
@@ -747,7 +824,7 @@ def hal_segmen():
     fig = go.Figure(go.Scatterpolar(r=list(zz.loc[s]) + [zz.loc[s].iloc[0]], theta=FITUR_FINAL + FITUR_FINAL[:1],
                                     fill="toself", line=dict(color=warna[s], width=2), name=s))
     fig.add_scatterpolar(r=[0] * 12, theta=FITUR_FINAL + FITUR_FINAL[:1], mode="lines",
-                         line=dict(color=STEEL, dash="dot"), name="Rata-rata seluruh nasabah")
+                         line=dict(color=SILVER, dash="dot"), name="Rata-rata seluruh nasabah")
     fig.update_layout(polar=dict(bgcolor=PANEL, radialaxis=dict(range=[-2.5, 1.6], gridcolor=GRID),
                                  angularaxis=dict(gridcolor=GRID)), legend=dict(orientation="h", y=-.12))
     grafik(fig, 500)
@@ -855,3 +932,4 @@ HALAMAN = [
     st.Page(hal_kesimpulan, title="Kesimpulan", url_path="kesimpulan"),
 ]
 st.navigation(HALAMAN, position="top").run()
+```[cite: 1]
