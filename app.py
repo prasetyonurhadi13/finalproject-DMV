@@ -1,4 +1,4 @@
-"""Dashboard segmentasi nasabah kartu kredit (Final Project Data Mining dan Visualisasi)."""
+"""Credit card customer segmentation dashboard (Data Mining and Visualization Final Project)."""
 import io
 import json
 from pathlib import Path
@@ -19,13 +19,13 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-st.set_page_config(page_title="Segmentasi Kartu Kredit", page_icon="💳", layout="wide")
+st.set_page_config(page_title="Credit Card Segmentation", page_icon="💳", layout="wide")
 
-# Data dibaca otomatis. File lokal dipakai bila ada, selain itu salinan publik (commit tetap).
+# Data loads automatically. Uses a local file if available, otherwise falls back to a public copy (pinned commit).
 DATA_URL = ("https://raw.githubusercontent.com/CSML1000-Winter2021-GroupA/credit-card-clustering/"
             "5d053bbe5dd900c18bf4e5ae0c90c75ca9efead9/data/CC%20GENERAL.csv")
 
-# ---------------------------------------------------------------- tema hitam & silver
+# ---------------------------------------------------------------- black & silver theme
 BG, PLAT, SILVER, STEEL, INK, ACCENT = "#08090B", "#121419", "#C8CDD5", "#8F96A3", "#E8EBF0", "#D4D8E0"
 PANEL, GRID = "#101217", "#232730"
 DIVERGING = [[0, "#5B94E5"], [0.5, "#1A1D24"], [1, "#D6655E"]]
@@ -40,56 +40,56 @@ KOLOM_NOISE = ["BALANCE", "BALANCE_FREQUENCY", "PURCHASES", "CASH_ADVANCE", "PUR
                "CREDIT_LIMIT", "PAYMENTS", "PRC_FULL_PAYMENT"]
 
 SEGMEN = {
-    "Revolver Pembelian": dict(
+    "Purchase Revolvers": dict(
         warna="#6EA8FE", tier="PLATINUM REVOLVER", seri="4532 •••• •••• 3475",
-        ciri="Sering berbelanja dengan saldo besar dan jarang melunasi penuh.",
-        aksi="Tawarkan konversi saldo ke cicilan dan pantau rasio pembayaran agar tidak menjadi gagal bayar."),
-    "Pengguna Cash Advance": dict(
+        ciri="Frequent spenders with large balances who rarely pay in full.",
+        aksi="Offer balance-to-installment conversion and monitor payment ratios to prevent defaults."),
+    "Cash Advance Users": dict(
         warna="#E06C94", tier="BLACK CASHLINE", seri="4532 •••• •••• 2400",
-        ciri="Tidak berbelanja, menarik tunai, utilisasi tinggi.",
-        aksi="Pemantauan risiko ketat, tawarkan pembiayaan berbunga lebih rendah, dorong pemakaian untuk belanja."),
-    "Transactor (Pelunas Tagihan)": dict(
+        ciri="No retail purchases, relies on cash advances, high utilization.",
+        aksi="Tighten risk monitoring, offer lower-interest financing, and encourage retail spending."),
+    "Transactors (Full Payers)": dict(
         warna="#3AD2B8", tier="TITANIUM PRIME", seri="4532 •••• •••• 2032",
-        ciri="Paling sering berbelanja, banyak cicilan, saldo kecil.",
-        aksi="Pertahankan dengan reward dan cicilan 0%, pertimbangkan kenaikan limit terukur."),
-    "Pengguna Pasif": dict(
+        ciri="Most frequent shoppers, heavy installment use, low balances.",
+        aksi="Retain with rewards and 0% installments; consider measured credit limit increases."),
+    "Passive Users": dict(
         warna="#E5B24C", tier="SILVER CLASSIC", seri="4532 •••• •••• 1043",
-        ciri="Saldo hampir tidak bergerak dan belanja jarang.",
-        aksi="Program aktivasi: cashback transaksi pertama dan promo merchant; tinjau nasabah noise DBSCAN secara terpisah."),
+        ciri="Balances barely move and purchases are rare.",
+        aksi="Activation program: first-transaction cashback and merchant promos; review DBSCAN noise accounts separately."),
 }
 
-# Ringkasan temuan untuk tampilan dashboard
+# Findings summary for dashboard display
 TEKS = {
-    "rumusan": "**Fokus utama:** memetakan kebiasaan 8.950 pemegang kartu kredit ke dalam segmen perilaku yang jelas.\n\n- Menentukan jumlah klaster lewat elbow, silhouette, dan dendrogram, lalu membandingkan **K-Means** dengan **Hierarchical Ward**.\n- Menguji kepadatan data memakai **DBSCAN** sekaligus mendeteksi nasabah dengan perilaku tidak lazim (*noise*).\n- Mengulas karakteristik, kontribusi portofolio, dan strategi bisnis terbaik untuk setiap segmen.",
-    "missing": "Seluruh baris dan `CUST_ID` bersih dari duplikasi. Nilai kosong hanya muncul di `MINIMUM_PAYMENTS` (313 baris; 3,50%) dan `CREDIT_LIMIT` (1 baris; 0,01%). Menariknya, 76,7% nasabah dengan `MINIMUM_PAYMENTS` kosong juga tercatat tidak melakukan pembayaran (`PAYMENTS` = 0). Karena sebarannya sangat miring, keduanya diisi dengan nilai median.",
-    "imputasi": "Semua 8.950 nasabah tetap dipertahankan tanpa sisa nilai kosong. Ada 8 baris dengan `CASH_ADVANCE_FREQUENCY` melebihi 1, sehingga dipangkas ke batas wajar 1. Kolom `MINIMUM_PAYMENTS` tetap dirapikan agar tabel utuh, tetapi tidak ikut masuk ke pemodelan karena perannya sudah terwakili `PAYMENT_RATIO` dan `PRC_FULL_PAYMENT`.",
-    "outlier": "Menurut aturan IQR, nilai ekstrem paling sering muncul di `CASH_ADVANCE` (1.030 nasabah; 11,51%), disusul `PURCHASES` dan `PAYMENTS` (masing-masing 808; 9,03%) serta `BALANCE` (695; 7,77%). Data ini sengaja tidak dibuang karena justru mencerminkan nasabah bernilai transaksi besar. Sebagai gantinya, fitur ditransformasi dengan `log1p` lalu distandarisasi agar ekor kanan tidak mendominasi jarak klaster.",
-    "deskriptif": "Angka rata-rata jauh melampaui median di hampir semua variabel nominal—misalnya `BALANCE` (1.564,47 vs 873,39), `PURCHASES` (1.003,20 vs 361,28), `PAYMENTS` (1.733,14 vs 856,90), dan `CREDIT_LIMIT` (4.494,28 vs 3.000,00). Skewness yang tinggi (2,39–8,14, bahkan 13,85 pada `MINIMUM_PAYMENTS`) menandakan transaksi besar terkonsentrasi pada sebagian kecil nasabah. Median `CASH_ADVANCE` (0 dari rata-rata 978,87) dan `PRC_FULL_PAYMENT` (0,00 dari rata-rata 0,15) juga menunjukkan mayoritas nasabah tidak menarik tunai dan jarang melunasi tagihan penuh.",
-    "distribusi": "Sebaran `BALANCE`, `PURCHASES`, `CASH_ADVANCE`, dan `PAYMENTS` menumpuk di dekat nol dengan ekor panjang ke kanan, sementara `CREDIT_LIMIT` lebih landai (skewness 1,52) dan `PRC_FULL_PAYMENT` padat di angka 0. Bentuk distribusi seperti inilah yang membuat `log1p` penting sebelum menghitung jarak antar nasabah.",
-    "korelasi": "Setelah `log1p`, beberapa metrik bergerak hampir sejalan: `CASH_ADVANCE_FREQUENCY`–`CASH_ADVANCE_TRX` (0,94), `PURCHASES_FREQUENCY`–`PURCHASES_TRX` (0,92), `INSTALLMENTS_PURCHASES`–`PURCHASES_INSTALLMENTS_FREQUENCY` (0,91), `CASH_ADVANCE`–`CASH_ADVANCE_TRX` (0,90), dan `PURCHASES`–`PURCHASES_TRX` (0,89). Artinya, satu kebiasaan yang sama tidak perlu diwakili berkali-kali saat clustering.",
-    "pola": "Separuh lebih nasabah (51,7%; 4.627 orang) hanya memakai kartu untuk belanja, 25,5% (2.279 orang) menggabungkan belanja dan tarik tunai, sedangkan 22,8% (2.043 orang) murni menarik tunai tanpa belanja. Hanya 1 nasabah yang tidak melakukan keduanya. Total 48,3% pernah memakai cash advance—sinyal awal bahwa perilaku belanja dan tarik tunai terpisah cukup tajam.",
-    "turunan": "Kelima rasio ini melihat kebiasaan secara proporsional. Rata-rata `CREDIT_UTIL` berada di 0,39 (median 0,30; maks. 15,91 saat saldo melewati limit), sementara median `PAYMENT_RATIO` 1,40 dengan puncak 14.229,88 akibat saldo yang nyaris nol. `CASH_SHARE` terbelah ekstrem (median 0, tetapi Q3 mencapai 0,95), sedangkan `INST_SHARE` (median 0,18; Q3 1,00) menyoroti kelompok yang hampir seluruh belanjanya berupa cicilan.",
-    "seleksi": "Enam pasangan berkorelasi di atas 0,85 terutama berasal dari `CASH_ADVANCE_TRX`, `PURCHASES_TRX`, dan `PURCHASES_INSTALLMENTS_FREQUENCY`, sementara `TENURE` hampir seragam (84,7% bernilai 12). Model akhirnya memakai 11 fitur: tiga frekuensi (`BALANCE_FREQUENCY`, `PURCHASES_FREQUENCY`, `CASH_ADVANCE_FREQUENCY`), `PRC_FULL_PAYMENT`, `BALANCE`, `CREDIT_LIMIT`, dan lima rasio perilaku tanpa memasukkan ulang nominal yang sudah terwakili rasio.",
-    "transformasi": "Transformasi `log1p` meredam kemencengan tajam pada `CREDIT_UTIL` (7,42 ke 0,39), `PAYMENT_RATIO` (46,94 ke 1,40), `AVG_TICKET` (11,50 ke -0,68), `BALANCE` (2,39 ke -0,86), dan `CREDIT_LIMIT` (1,52 ke -0,10). Efeknya lebih terbatas pada fitur yang menumpuk di batas seperti `BALANCE_FREQUENCY` (-2,02 ke -2,29), `PRC_FULL_PAYMENT` (1,94 ke 1,75), dan `CASH_ADVANCE_FREQUENCY` (1,79 ke 1,44). Tahap z-score menyamakan skala semua fitur ke rata-rata 0 dan simpangan baku 1.",
-    "pca": "Dua komponen pertama menangkap 59,5% varians data (PC1 40,2% dan PC2 19,3%), sementara cakupan 85,3% dan 90,3% baru tercapai pada 5 dan 6 komponen. Karena itu, proses clustering tetap berjalan di ruang 11 fitur z-score, dan PCA dipakai untuk memetakan sebaran serta membaca arah perbedaannya.",
-    "loading": "- **PC1** mengarah positif ke `CASH_SHARE` (0,38), `BALANCE` (0,37), `CREDIT_UTIL` (0,37), dan `CASH_ADVANCE_FREQUENCY` (0,33), lalu negatif ke `PAYMENT_RATIO` (-0,36), `PRC_FULL_PAYMENT` (-0,29), `PURCHASES_FREQUENCY` (-0,27), dan `INST_SHARE` (-0,27)—memisahkan **penarik tunai bersaldo besar** dari **pembelanja yang rajin melunasi**.\n- **PC2** digerakkan `BALANCE_FREQUENCY` (0,47), `PURCHASES_FREQUENCY` (0,47), dan `AVG_TICKET` (0,37) sebagai ukuran **keaktifan belanja**.\n- **PC3** hampir sepenuhnya mencerminkan `CREDIT_LIMIT` (0,80), terpisah dari gaya pemakaian kartu.",
-    "elbow": "Penurunan inertia paling curam terjadi dari k = 2 ke 3 (14.575,8), melambat di 3 ke 4 (7.158,0) dan 4 ke 5 (5.327,7), lalu makin landai di 5 ke 6 (3.146,1). Di sisi lain, kurva silhouette relatif datar di kisaran k = 2 (0,272), k = 3 (0,262), dan k = 4 (0,263) sebelum turun ke 0,211 pada k = 10. Angka sekitar 0,26 berada di batas bawah struktur lemah (0,26–0,50; Kaufman & Rousseeuw, 1990), wajar jika batas antar segmen saling bersinggungan.",
-    "dendrogram": "Secara struktur pohon, ada tiga cabang utama dengan jarak penggabungan terakhir 230,7 (2→1), 175,0 (3→2), 105,3 (4→3), dan 100,3 (5→4). Lompatan terbesar muncul saat memotong di **3 klaster (69,7)**, lalu 2 klaster (55,7), sedangkan **4 klaster hanya selisih 5,0**. Dari sisi jarak murni, dendrogram memang lebih condong ke K = 3.",
-    "keputusan": "Secara statistik K = 3 dan K = 4 sama-sama masuk akal: elbow dan dendrogram mengarah ke K = 3, sedangkan silhouette keduanya nyaris identik (0,262 vs 0,263). Namun saat disilangkan, K = 3 ternyata menggabungkan sebagian besar cluster 0 (965 dari 1.043) dan cluster 2 (1.898 dari 2.032), sementara cluster 1 (2.399 dari 2.400) dan cluster 3 (3.423 dari 3.475) nyaris tetap.\n\n**K = 4** dipilih karena alasan operasional: nasabah pasif butuh program aktivasi, sedangkan pelunas aktif butuh retensi. Secara statistik K = 3 tetap alternatif yang sah.",
-    "ukuran": "Pada K = 4, K-Means membagi populasi menjadi 1.043, 2.400, 2.032, dan 3.475 nasabah, sedangkan Hierarchical Ward menghasilkan 1.668, 1.278, 2.069, dan 3.935 nasabah. Skor silhouette K-Means juga unggul (0,263 vs 0,234).",
-    "banding": "Sepanjang rentang k = 2 sampai 8, silhouette K-Means tidak pernah kalah dari Hierarchical Ward. Jaraknya tipis di k = 2 (0,006) dan k = 3 (0,001), lalu melebar menjadi 0,029 di k = 4, 0,037 di k = 5, dan 0,047 di k = 8. Metrik ini memang lebih ramah terhadap K-Means yang berbasis centroid, tetapi konsistensinya tetap kuat pada K = 4.",
-    "sebaran": "Dalam proyeksi dua dimensi (59,5% varians), cluster 1 yang bertumpu pada cash advance membentuk jalur memanjang di kanan bawah, sedangkan cluster 2 dan 3 saling beririsan di area atas dan cluster 0 menyebar di kiri. Pola kontinum di antara kelompok pembelanja inilah yang membuat silhouette tertahan di kisaran 0,26.",
-    "dbscan_intro": "**DBSCAN** mengelompokkan nasabah berdasarkan **kepadatan titik** (tanpa perlu menentukan jumlah klaster di awal) sekaligus memisahkan titik terpencil sebagai **noise (-1)**. Dengan aturan praktis `min_samples = 2 × 11 fitur = 22`, kurva *k-distance* mulai menekuk tajam selepas persentil ke-80 (1,35), sehingga **`eps = 1,4`** dipilih sebagai titik uji utama.",
-    "dbscan_sens": "Hasil DBSCAN sangat sensitif terhadap `eps`. Pada `eps = 0,8`, separuh lebih nasabah (53,7%) dianggap noise; ketika `eps` diperbesar ke `1,4` dan `1,6`, noise menyusut menjadi 6,4% dan 3,0%, sementara satu klaster raksasa menyerap **92,9% hingga 96,5%** populasi. Artinya, data nasabah tidak terpisah oleh ruang kosong, melainkan membentuk satu kontinum padat yang bersambung.",
-    "dbscan_hasil": "Pada `eps = 1,4` dan `min_samples = 22`, DBSCAN membentuk **3 klaster dan 571 nasabah noise (6,4%)**: klaster 0 menampung 8.314 nasabah (92,9%), sedangkan klaster 1 (36) dan klaster 2 (29) hanya berisi kelompok kecil bersaldo 0 dari segmen Pasif. Meskipun silhouette non-noise DBSCAN tercatat 0,337 (vs 0,280 pada K-Means), angka itu terdongkrak oleh satu klaster raksasa dan dua klaster mini—sehingga tidak efektif untuk strategi bisnis. Namun deteksi noise-nya tajam: **30,8% Pengguna Pasif** masuk kategori noise, jauh di atas segmen lain (2,5%–4,2%).",
-    "dbscan_noise": "Nasabah *noise* memiliki ciri khas `BALANCE_FREQUENCY` sangat rendah (z-score -1,44; median 0,50 vs 1,00), saldo kecil (median $82,23 vs $966,25), utilisasi rendah (-0,74), tetapi pembayaran relatif besar (`PAYMENT_RATIO` z-score 1,08; median `PAYMENTS` $1.073,06) serta median `CASH_ADVANCE` $274,00 (saat non-noise bermedian $0). Pola tidak lazim ini layak ditinjau manual untuk verifikasi atau penanganan khusus.",
-    "final": "**Keputusan model terbaik: K-Means (K = 4).** Alasannya: (1) mengungguli Hierarchical Ward pada K = 4 (silhouette 0,263 vs 0,234) dan konsisten di nilai k lain; (2) menyediakan centroid agar nasabah baru langsung terpetakan; (3) Hierarchical Ward membantu memvalidasi struktur lewat dendrogram, sedangkan **DBSCAN** tidak cocok sebagai model utama karena menyatukan 92,9% nasabah ke satu klaster, namun tetap dipakai sebagai pelengkap untuk menandai **571 nasabah noise**.",
-    "profil": "- **Cluster 0** (1.043 nasabah; 11,7%): saldo tipis (16,07), belanja kecil dan jarang (158,34; frekuensi 0,17), tanpa tarik tunai, utilisasi 0,01.\n- **Cluster 1** (2.400; 26,8%): belanja 0,00 namun aktif menarik tunai (median 1.436,93; frekuensi 0,25), saldo 1.686,77, utilisasi 0,66, tanpa pelunasan penuh (0,00).\n- **Cluster 2** (2.032; 22,7%): paling rajin belanja (frekuensi 0,92) dengan 93% porsi cicilan, saldo rendah (92,84), utilisasi 0,03, dan median pelunasan penuh 0,50.\n- **Cluster 3** (3.475; 38,8%): rutin berbelanja (frekuensi 0,75) dengan saldo besar (1.430,68), utilisasi 0,50, dan median pelunasan penuh 0,00.\n\nMedian `CREDIT_LIMIT` bergerak sempit di 2.700–3.550 lintas segmen, bukti bahwa pembeda utamanya adalah perilaku pakai kartu, bukan plafon. Rata-rata `CASH_ADVANCE` cluster 3 (861,34) di atas mediannya (0) juga menandakan masih ada sebagian kecil anggotanya yang menarik tunai.",
-    "zscore": "- **Cluster 0 (Pasif):** `BALANCE_FREQUENCY` (-2,29), `BALANCE` (-1,66), dan `CREDIT_UTIL` (-1,10) jauh di bawah rata-rata, sementara `PAYMENT_RATIO` tinggi (1,38).\n- **Cluster 1 (Cash Advance):** didorong `CASH_SHARE` (1,31) dan `CASH_ADVANCE_FREQUENCY` (0,94), berlawanan dengan `PURCHASES_FREQUENCY` (-1,16), `AVG_TICKET` (-1,22), dan `INST_SHARE` (-0,90); saldo (0,60) dan utilisasi (0,66) ikut tinggi.\n- **Cluster 2 (Transactor):** menonjol di `PRC_FULL_PAYMENT` (1,31), `PAYMENT_RATIO` (0,87), `PURCHASES_FREQUENCY` (0,83), dan `INST_SHARE` (0,69), dengan saldo (-0,81) dan utilisasi (-1,00) rendah.\n- **Cluster 3 (Revolver):** `PURCHASES_FREQUENCY` (0,47), `AVG_TICKET` (0,52), `BALANCE` (0,55), dan `CREDIT_UTIL` (0,45) sama-sama di atas rata-rata, tetapi `PRC_FULL_PAYMENT` rendah (-0,48).\n- Rentang z-score `CREDIT_LIMIT` hanya -0,24 sampai 0,07, menguatkan bahwa limit bukan faktor pembeda.",
-    "pohon": "Pohon keputusan kedalaman 3 memprediksi ulang label klaster dengan akurasi 0,898 (latih) dan 0,889 (uji)—cukup akurat sekaligus stabil. Pemilah utamanya adalah `CASH_SHARE` (0,383) dan `PAYMENT_RATIO` (0,351), diikuti `BALANCE_FREQUENCY` (0,140) dan `BALANCE` (0,086). Singkatnya: z-score `CASH_SHARE` di atas 1,16 mengarah ke pengguna cash advance (kecuali bersaldo sangat kecil), `PAYMENT_RATIO` di bawah 0,19 dengan saldo besar mengarah ke revolver, pembayaran memadai dengan saldo aktif mengarah ke transactor, dan aktivitas minim mengarah ke pengguna pasif.",
-    "penamaan": "Label segmen ditentukan otomatis dari median frekuensi belanja, frekuensi cash advance, dan pelunasan penuh tiap klaster agar tetap konsisten bila indeks berubah: Cluster 0 **Pengguna Pasif**, Cluster 1 **Pengguna Cash Advance**, Cluster 2 **Transactor (Pelunas Tagihan)**, dan Cluster 3 **Revolver Pembelian**.",
-    "kontribusi": "- **Revolver Pembelian** (38,8% populasi) menjadi tulang punggung transaksi sekaligus saldo: 57,9% belanja dan 55,0% saldo.\n- **Pengguna Cash Advance** (26,8%) menguasai 61,9% tarik tunai dan 41,9% saldo, tetapi hanya 1,6% belanja dengan porsi pembayaran 26,5%.\n- **Transactor** (22,7%) menyumbang 36,6% belanja sambil menjaga pangsa saldo hanya 2,7%.\n- **Pengguna Pasif** (11,7%) menyumbang 0,4% saldo dan 4,0% belanja, meski memegang 9,5% total limit.\n- Gabungan Revolver dan Cash Advance (65,6% nasabah) menampung 96,9% total saldo, sementara distribusi limit masih hampir proporsional dengan jumlah orang.",
-    "kesimpulan": "\n**1. Peta segmen.** Perilaku penggunaan kartu membagi nasabah menjadi **Pengguna Pasif** (11,7%), **Pengguna Cash Advance** (26,8%), **Transactor** (22,7%), dan **Revolver Pembelian** (38,8%)—dibedakan oleh pola transaksi dan pelunasan, bukan besaran limit.\n\n**2. Pemilihan model terbaik.** Walau elbow dan dendrogram cenderung ke K = 3 dengan silhouette yang setara (0,262 vs 0,263), K = 4 dipilih supaya kelompok pasif dan pelunas aktif tidak tercampur. **K-Means (K = 4)** adalah model paling tepat karena mengungguli Hierarchical Ward (silhouette 0,263 vs 0,234) dan menghasilkan segmen yang dapat ditindaklanjuti.\n\n**3. Peran DBSCAN.** DBSCAN (`eps = 1,4`; `min_samples = 22`) hanya menemukan satu inti padat berisi 92,9% nasabah, membuktikan bahwa sebaran nasabah membentuk kontinum. Meski tidak dipakai untuk segmentasi utama, DBSCAN efektif menandai **571 nasabah noise (6,4%)**—dengan 30,8% Pengguna Pasif masuk di dalamnya—untuk peninjauan manual.\n\n**4. Nilai portofolio.** Dua segmen pembawa saldo memegang 96,9% saldo, dengan Pengguna Cash Advance menyumbang 61,9% tarik tunai dan Revolver menyumbang 57,9% belanja. Fitur pembeda paling tajam adalah `CASH_SHARE` dan `PAYMENT_RATIO`.\n\n**5. Arah tindak lanjut.**\n- **Pengguna Pasif:** dorong transaksi perdana lewat cashback dan promo merchant; tinjau nasabah noise DBSCAN secara terpisah.\n- **Pengguna Cash Advance:** perketat pemantauan risiko, tawarkan pembiayaan berbunga lebih rendah, dan arahkan ke transaksi belanja.\n- **Transactor:** jaga loyalitas melalui reward, cicilan 0%, serta kenaikan limit terukur.\n- **Revolver Pembelian:** tawarkan konversi saldo ke cicilan dan pantau rasio pembayaran.\n\n**Catatan batasan:** struktur klaster tergolong lemah, K = 4 dipilih demi kebutuhan bisnis, sensitivitas DBSCAN terhadap `eps`, data tidak memuat label gagal bayar, dan pengamatan hanya mencakup satu periode.",
+    "rumusan": "**Main focus:** map the habits of 8,950 credit card holders into clear behavioral segments.\n\n- Choose the cluster count using elbow, silhouette, and dendrogram, then compare **K-Means** with **Hierarchical Ward**.\n- Test data density using **DBSCAN** while flagging customers with unusual behavior (*noise*).\n- Review each segment's profile, portfolio contribution, and best business strategy.",
+    "missing": "All rows and `CUST_ID` values are free of duplicates. Missing values only appear in `MINIMUM_PAYMENTS` (313 rows; 3.50%) and `CREDIT_LIMIT` (1 row; 0.01%). Notably, 76.7% of customers with missing `MINIMUM_PAYMENTS` also made no payments (`PAYMENTS` = 0). Since both distributions are heavily skewed, missing values were filled with the median.",
+    "imputasi": "All 8,950 customers are kept with no remaining missing values. Eight rows had `CASH_ADVANCE_FREQUENCY` above 1, so they were capped at 1. `MINIMUM_PAYMENTS` was still cleaned to keep the table complete, but it is left out of modeling because `PAYMENT_RATIO` and `PRC_FULL_PAYMENT` already cover its role.",
+    "outlier": "By the IQR rule, extreme values appear most often in `CASH_ADVANCE` (1,030 customers; 11.51%), followed by `PURCHASES` and `PAYMENTS` (808 each; 9.03%) and `BALANCE` (695; 7.77%). These rows were intentionally kept because they represent high-value customers. Instead, features were transformed with `log1p` and standardized so the right tail does not dominate cluster distances.",
+    "deskriptif": "Means sit far above medians for almost every nominal variable—for example `BALANCE` (1,564.47 vs 873.39), `PURCHASES` (1,003.20 vs 361.28), `PAYMENTS` (1,733.14 vs 856.90), and `CREDIT_LIMIT` (4,494.28 vs 3,000.00). High skewness (2.39–8.14, and 13.85 on `MINIMUM_PAYMENTS`) shows large transactions are concentrated among a small share of customers. The medians for `CASH_ADVANCE` (0 out of a 978.87 mean) and `PRC_FULL_PAYMENT` (0.00 out of a 0.15 mean) also show most cardholders do not withdraw cash and rarely pay in full.",
+    "distribusi": "`BALANCE`, `PURCHASES`, `CASH_ADVANCE`, and `PAYMENTS` pile up near zero with long right tails, while `CREDIT_LIMIT` is flatter (skewness 1.52) and `PRC_FULL_PAYMENT` clusters tightly at 0. That kind of skew is why `log1p` matters before computing distances between customers.",
+    "korelasi": "After `log1p`, several metrics move almost in lockstep: `CASH_ADVANCE_FREQUENCY`–`CASH_ADVANCE_TRX` (0.94), `PURCHASES_FREQUENCY`–`PURCHASES_TRX` (0.92), `INSTALLMENTS_PURCHASES`–`PURCHASES_INSTALLMENTS_FREQUENCY` (0.91), `CASH_ADVANCE`–`CASH_ADVANCE_TRX` (0.90), and `PURCHASES`–`PURCHASES_TRX` (0.89). One habit does not need to be counted multiple times during clustering.",
+    "pola": "Just over half of customers (51.7%; 4,627) use their card only for purchases, 25.5% (2,279) mix purchases and cash advances, and 22.8% (2,043) only take cash advances without shopping. Only 1 customer does neither. In total, 48.3% have used cash advances—an early sign that shopping and cash withdrawal split cleanly.",
+    "turunan": "These five ratios look at habits proportionally. Average `CREDIT_UTIL` is 0.39 (median 0.30; max 15.91 when balance exceeds the limit), while median `PAYMENT_RATIO` is 1.40 with a peak of 14,229.88 caused by near-zero balances. `CASH_SHARE` splits sharply (median 0, yet Q3 hits 0.95), and `INST_SHARE` (median 0.18; Q3 1.00) picks out customers who buy almost everything on installments.",
+    "seleksi": "Six pairs correlated above 0.85 mainly came from `CASH_ADVANCE_TRX`, `PURCHASES_TRX`, and `PURCHASES_INSTALLMENTS_FREQUENCY`, while `TENURE` is nearly uniform (84.7% equal 12). The final model uses 11 features: three frequencies (`BALANCE_FREQUENCY`, `PURCHASES_FREQUENCY`, `CASH_ADVANCE_FREQUENCY`), `PRC_FULL_PAYMENT`, `BALANCE`, `CREDIT_LIMIT`, and the five behavioral ratios without re-adding nominal columns already covered by ratios.",
+    "transformasi": "`log1p` pulls down sharp skewness on `CREDIT_UTIL` (7.42 to 0.39), `PAYMENT_RATIO` (46.94 to 1.40), `AVG_TICKET` (11.50 to -0.68), `BALANCE` (2.39 to -0.86), and `CREDIT_LIMIT` (1.52 to -0.10). It has less effect on bounded features like `BALANCE_FREQUENCY` (-2.02 to -2.29), `PRC_FULL_PAYMENT` (1.94 to 1.75), and `CASH_ADVANCE_FREQUENCY` (1.79 to 1.44). Z-score scaling then puts all features at mean 0 and standard deviation 1.",
+    "pca": "The first two components capture 59.5% of variance (PC1 40.2% and PC2 19.3%), while 85.3% and 90.3% take 5 and 6 components. Because of that, clustering still runs in the full 11-feature z-score space, and PCA is used to plot the spread and read the main directions.",
+    "loading": "- **PC1** leans positive on `CASH_SHARE` (0.38), `BALANCE` (0.37), `CREDIT_UTIL` (0.37), and `CASH_ADVANCE_FREQUENCY` (0.33), and negative on `PAYMENT_RATIO` (-0.36), `PRC_FULL_PAYMENT` (-0.29), `PURCHASES_FREQUENCY` (-0.27), and `INST_SHARE` (-0.27)—separating **high-balance cash advance users** from **shoppers who pay regularly**.\n- **PC2** is driven by `BALANCE_FREQUENCY` (0.47), `PURCHASES_FREQUENCY` (0.47), and `AVG_TICKET` (0.37) as a measure of **purchase activity**.\n- **PC3** almost solely reflects `CREDIT_LIMIT` (0.80), separate from card usage style.",
+    "elbow": "The steepest drop in inertia happens from k = 2 to 3 (14,575.8), slows from 3 to 4 (7,158.0) and 4 to 5 (5,327.7), then flattens from 5 to 6 (3,146.1). Meanwhile, the silhouette curve stays relatively flat at k = 2 (0.272), k = 3 (0.262), and k = 4 (0.263) before falling to 0.211 at k = 10. Scores around 0.26 sit at the lower edge of weak structure (0.26–0.50; Kaufman & Rousseeuw, 1990), which is expected when segment boundaries overlap.",
+    "dendrogram": "The tree shows three main branches with the last merge distances at 230.7 (2→1), 175.0 (3→2), 105.3 (4→3), and 100.3 (5→4). The biggest jump happens when cutting at **3 clusters (69.7)**, then 2 clusters (55.7), while **4 clusters only shifts by 5.0**. By pure distance alone, the dendrogram favors K = 3.",
+    "keputusan": "Statistically, both K = 3 and K = 4 make sense: elbow and dendrogram lean toward K = 3, while their silhouette scores are nearly identical (0.262 vs 0.263). When cross-tabulated, however, K = 3 merges most of cluster 0 (965 of 1,043) and cluster 2 (1,898 of 2,032), while cluster 1 (2,399 of 2,400) and cluster 3 (3,423 of 3,475) barely change.\n\n**K = 4** is chosen for business use: passive customers need activation, whereas active full payers need retention. Statistically, K = 3 remains a valid alternative.",
+    "ukuran": "At K = 4, K-Means splits the population into 1,043, 2,400, 2,032, and 3,475 customers, while Hierarchical Ward produces 1,668, 1,278, 2,069, and 3,935. K-Means also leads on silhouette score (0.263 vs 0.234).",
+    "banding": "From k = 2 to 8, K-Means never loses to Hierarchical Ward on silhouette score. The gap is slim at k = 2 (0.006) and k = 3 (0.001), then widens to 0.029 at k = 4, 0.037 at k = 5, and 0.047 at k = 8. This metric does favor centroid-based K-Means, but the consistency at K = 4 is still solid.",
+    "sebaran": "In the 2D projection (59.5% variance), cash-advance-heavy cluster 1 forms a stretched band on the bottom right, while clusters 2 and 3 overlap across the top and cluster 0 spreads out on the left. That continuum among shoppers is why the silhouette stays around 0.26.",
+    "dbscan_intro": "**DBSCAN** groups customers by **point density** (without setting a cluster count upfront) and separates isolated points as **noise (-1)**. Using the rule of thumb `min_samples = 2 × 11 features = 22`, the *k-distance* curve bends sharply after the 80th percentile (1.35), so **`eps = 1.4`** is picked as the main test point.",
+    "dbscan_sens": "DBSCAN is very sensitive to `eps`. At `eps = 0.8`, over half of customers (53.7%) are marked as noise; when `eps` rises to 1.4 and 1.6, noise shrinks to 6.4% and 3.0%, while one giant cluster absorbs **92.9% to 96.5%** of the population. In short, customers are not separated by empty gaps—they form one connected, dense continuum.",
+    "dbscan_hasil": "At `eps = 1.4` and `min_samples = 22`, DBSCAN forms **3 clusters and 571 noise customers (6.4%)**: cluster 0 holds 8,314 customers (92.9%), while clusters 1 (36) and 2 (29) are tiny zero-balance groups from Passive Users. Although DBSCAN's non-noise silhouette is 0.337 (vs 0.280 for K-Means), that score is inflated by one giant cluster and two mini clusters—making it impractical for business strategy. Its noise detection is sharp, though: **30.8% of Passive Users** fall into noise, well above the other segments (2.5%–4.2%).",
+    "dbscan_noise": "*Noise* customers stand out for very low `BALANCE_FREQUENCY` (z-score -1.44; median 0.50 vs 1.00), small balances (median $82.23 vs $966.25), low utilization (-0.74), yet relatively high payments (`PAYMENT_RATIO` z-score 1.08; median `PAYMENTS` $1,073.06) and a median `CASH_ADVANCE` of $274.00 (while non-noise has a $0 median). These unusual patterns are worth reviewing manually.",
+    "final": "**Best model choice: K-Means (K = 4).** Why: (1) beats Hierarchical Ward at K = 4 (silhouette 0.263 vs 0.234) and stays ahead at other k values; (2) provides centroids so new customers can be mapped directly; (3) Hierarchical Ward helps validate structure through the dendrogram, whereas **DBSCAN** does not work as the main model because it merges 92.9% of customers into one cluster—yet remains useful on the side to flag **571 noise accounts**.",
+    "profil": "- **Cluster 0** (1,043 customers; 11.7%): tiny balance (16.07), small and rare purchases (158.34; frequency 0.17), no cash advances, 0.01 utilization.\n- **Cluster 1** (2,400; 26.8%): 0.00 purchases but active cash advances (median 1,436.93; frequency 0.25), balance 1,686.77, utilization 0.66, no full payments (0.00).\n- **Cluster 2** (2,032; 22.7%): most frequent shopper (frequency 0.92) with 93% installment share, low balance (92.84), 0.03 utilization, and 0.50 median full-payment ratio.\n- **Cluster 3** (3,475; 38.8%): regular shopper (frequency 0.75) with a large balance (1,430.68), 0.50 utilization, and 0.00 median full-payment ratio.\n\nMedian `CREDIT_LIMIT` sits in a tight 2,700–3,550 band across segments, showing card behavior—not limit size—is the real divider. Cluster 3's mean `CASH_ADVANCE` (861.34) exceeding its median (0) also shows a small subset still withdraws cash.",
+    "zscore": "- **Cluster 0 (Passive):** `BALANCE_FREQUENCY` (-2.29), `BALANCE` (-1.66), and `CREDIT_UTIL` (-1.10) sit well below average, while `PAYMENT_RATIO` is high (1.38).\n- **Cluster 1 (Cash Advance):** pushed up by `CASH_SHARE` (1.31) and `CASH_ADVANCE_FREQUENCY` (0.94), opposite `PURCHASES_FREQUENCY` (-1.16), `AVG_TICKET` (-1.22), and `INST_SHARE` (-0.90); balance (0.60) and utilization (0.66) are also elevated.\n- **Cluster 2 (Transactors):** stands out on `PRC_FULL_PAYMENT` (1.31), `PAYMENT_RATIO` (0.87), `PURCHASES_FREQUENCY` (0.83), and `INST_SHARE` (0.69), with low balance (-0.81) and utilization (-1.00).\n- **Cluster 3 (Revolvers):** `PURCHASES_FREQUENCY` (0.47), `AVG_TICKET` (0.52), `BALANCE` (0.55), and `CREDIT_UTIL` (0.45) are all above average, while `PRC_FULL_PAYMENT` is low (-0.48).\n- The z-score range for `CREDIT_LIMIT` is only -0.24 to 0.07, confirming limits are not the main differentiator.",
+    "pohon": "A depth-3 decision tree reproduces the cluster labels with 0.898 (train) and 0.889 (test) accuracy—accurate and stable. The main splitters are `CASH_SHARE` (0.383) and `PAYMENT_RATIO` (0.351), followed by `BALANCE_FREQUENCY` (0.140) and `BALANCE` (0.086). Put simply: a `CASH_SHARE` z-score above 1.16 points to Cash Advance Users (unless balance is very small), `PAYMENT_RATIO` below 0.19 with a large balance points to Revolvers, healthy payments with active balance updates point to Transactors, and minimal activity points to Passive Users.",
+    "penamaan": "Segment labels are assigned automatically from each cluster's median purchase frequency, cash advance frequency, and full-payment ratio so names stay consistent even if cluster indices shift: Cluster 0 **Passive Users**, Cluster 1 **Cash Advance Users**, Cluster 2 **Transactors (Full Payers)**, and Cluster 3 **Purchase Revolvers**.",
+    "kontribusi": "- **Purchase Revolvers** (38.8% of customers) carry both spending and balances: 57.9% of purchases and 55.0% of balances.\n- **Cash Advance Users** (26.8%) drive 61.9% of cash advances and 41.9% of balances, but only 1.6% of purchases with a 26.5% payment share.\n- **Transactors** (22.7%) generate 36.6% of purchases while holding just 2.7% of total balances.\n- **Passive Users** (11.7%) contribute 0.4% of balances and 4.0% of purchases, despite holding 9.5% of total credit limits.\n- Together, Revolvers and Cash Advance Users (65.6% of customers) hold 96.9% of total balances, while limit allocations still roughly track headcount.",
+    "kesimpulan": "\n**1. Segment map.** Card usage separates customers into **Passive Users** (11.7%), **Cash Advance Users** (26.8%), **Transactors** (22.7%), and **Purchase Revolvers** (38.8%)—driven by transaction and repayment habits rather than credit limit size.\n\n**2. Best model choice.** Although elbow and dendrogram lean toward K = 3 with virtually the same silhouette score (0.262 vs 0.263), K = 4 is selected so passive accounts and active full payers stay separate. **K-Means (K = 4)** is the best fit because it beats Hierarchical Ward (silhouette 0.263 vs 0.234) and produces segments teams can act on.\n\n**3. Role of DBSCAN.** DBSCAN (`eps = 1.4`; `min_samples = 22`) only finds one dense core holding 92.9% of customers, showing the data behaves as a continuum. While not used for primary segmentation, it effectively flags **571 noise accounts (6.4%)**—including 30.8% of Passive Users—for manual review.\n\n**4. Portfolio value.** The two balance-carrying segments hold 96.9% of total balances, with Cash Advance Users driving 61.9% of cash withdrawals and Revolvers driving 57.9% of purchases. The sharpest splitting features are `CASH_SHARE` and `PAYMENT_RATIO`.\n\n**5. Recommended next steps.**\n- **Passive Users:** encourage first transactions with cashback and merchant promos; review DBSCAN noise accounts separately.\n- **Cash Advance Users:** tighten risk monitoring, offer lower-interest financing, and steer usage toward retail purchases.\n- **Transactors:** maintain loyalty with rewards, 0% installments, and measured limit increases.\n- **Purchase Revolvers:** offer balance-to-installment conversion and monitor payment ratios.\n\n**Limitations:** cluster structure is relatively weak, K = 4 was chosen for business utility, DBSCAN is sensitive to `eps`, the dataset has no default labels, and the snapshot covers only one period.",
 }
 
 st.markdown(f"""<style>
@@ -168,7 +168,7 @@ code{{background:#1B1F27!important;color:#E4E8F0!important;border:1px solid rgba
 
 
 # ---------------------------------------------------------------- data & model
-@st.cache_data(show_spinner="Memuat data...")
+@st.cache_data(show_spinner="Loading data...")
 def muat():
     folder = Path(__file__).parent
     for nama in ["DATASET_FP_DMV.csv", "CC GENERAL.csv"]:
@@ -177,9 +177,9 @@ def muat():
     return pd.read_csv(DATA_URL, sep=None, engine="python")
 
 
-@st.cache_resource(show_spinner="Menyiapkan data dan melatih model...")
+@st.cache_resource(show_spinner="Preparing data and training models...")
 def olah(raw):
-    """Seluruh alur notebook: preprocessing, fitur, z-score, K-Means, DBSCAN, PCA."""
+    """Full notebook pipeline: preprocessing, features, z-score, K-Means, DBSCAN, PCA."""
     df = raw.copy().set_index("CUST_ID")
     for kol in ["MINIMUM_PAYMENTS", "CREDIT_LIMIT"]:
         df[kol] = df[kol].fillna(df[kol].median())
@@ -189,7 +189,7 @@ def olah(raw):
     beli, tarik = df["PURCHASES"] > 0, df["CASH_ADVANCE"] > 0
     df["POLA_PENGGUNAAN"] = np.select(
         [beli & ~tarik, ~beli & tarik, beli & tarik],
-        ["Hanya Pembelian", "Hanya Cash Advance", "Pembelian + Cash Advance"], "Tidak Ada Keduanya")
+        ["Purchases Only", "Cash Advance Only", "Purchases + Cash Advance"], "Neither")
 
     df["CREDIT_UTIL"] = df["BALANCE"] / df["CREDIT_LIMIT"]
     df["PAYMENT_RATIO"] = df["PAYMENTS"] / (df["BALANCE"] + 1)
@@ -215,20 +215,20 @@ def olah(raw):
     for c, m in med.iterrows():
         f_beli, f_tarik = m["PURCHASES_FREQUENCY"], m["CASH_ADVANCE_FREQUENCY"]
         if f_beli < 0.3 and f_tarik < 0.05:
-            nama[c] = "Pengguna Pasif"
+            nama[c] = "Passive Users"
         elif f_beli < 0.3 and f_tarik >= 0.1:
-            nama[c] = "Pengguna Cash Advance"
+            nama[c] = "Cash Advance Users"
         elif m["PRC_FULL_PAYMENT"] >= 0.3 and f_tarik < 0.1:
-            nama[c] = "Transactor (Pelunas Tagihan)"
+            nama[c] = "Transactors (Full Payers)"
         else:
-            nama[c] = "Revolver Pembelian"
+            nama[c] = "Purchase Revolvers"
     df["SEGMEN"] = df["CLUSTER"].map(nama)
     pca = PCA(random_state=42).fit(Z)
     return dict(df=df, bersih=bersih, Z=Z, scaler=scaler, km=km, dbscan=dbscan,
                 min_samples=min_samples, eps=eps_pilihan, nama=nama, pca=pca, PC=pca.transform(Z))
 
 
-@st.cache_data(show_spinner="Mengevaluasi klaster & DBSCAN (sekitar 25 detik, sekali saja)...")
+@st.cache_data(show_spinner="Evaluating clusters & DBSCAN (takes about 25 seconds, runs once)...")
 def evaluasi(Z):
     tautan = linkage(Z, method="ward")
     baris = []
@@ -237,7 +237,7 @@ def evaluasi(Z):
         ward = silhouette_score(Z, fcluster(tautan, t=k, criterion="maxclust") - 1) if k <= 8 else np.nan
         baris.append((k, m.inertia_, silhouette_score(Z, m.labels_), ward))
     tabel = pd.DataFrame(baris, columns=["k", "inertia", "K-Means", "Hierarchical Ward"])
-    tabel["penurunan_inertia"] = tabel["inertia"].diff().abs()
+    tabel["inertia_drop"] = tabel["inertia"].diff().abs()
 
     min_samples = 2 * Z.shape[1]
     jarak_tetangga, _ = NearestNeighbors(n_neighbors=min_samples).fit(Z).kneighbors(Z)
@@ -252,15 +252,15 @@ def evaluasi(Z):
         sil = silhouette_score(Z[inti], lab[inti]) if n_cl > 1 else np.nan
         baris_db.append({
             "eps": round(float(eps), 1),
-            "jumlah_cluster": n_cl,
+            "n_clusters": n_cl,
             "noise_pct": (lab == -1).mean() * 100,
-            "cluster_terbesar_pct": (ukuran_cl.max() / len(Z) * 100) if n_cl else 0.0,
-            "silhouette_tanpa_noise": sil,
+            "largest_cluster_pct": (ukuran_cl.max() / len(Z) * 100) if n_cl else 0.0,
+            "silhouette_non_noise": sil,
         })
     return tabel, tautan, k_dist, pd.DataFrame(baris_db)
 
 
-@st.cache_data(show_spinner="Menyiapkan file Excel...")
+@st.cache_data(show_spinner="Preparing Excel file...")
 def ke_excel(tabel):
     wadah = io.BytesIO()
     tabel.to_excel(wadah)
@@ -269,8 +269,8 @@ def ke_excel(tabel):
 
 try:
     raw = muat()
-except Exception as galat:  # tampilkan pesan jelas bila unduhan gagal
-    st.error(f"Data tidak bisa diambil ({galat}). Muat ulang halaman beberapa saat lagi.")
+except Exception as galat:  # show clear message if download fails
+    st.error(f"Could not load data ({galat}). Please refresh the page in a moment.")
     st.stop()
 
 M = olah(raw)
@@ -281,9 +281,9 @@ jumlah = df["SEGMEN"].value_counts()
 var_ratio = M["pca"].explained_variance_ratio_
 
 
-# ---------------------------------------------------------------- alat bantu
+# ---------------------------------------------------------------- helpers
 def ribuan(n):
-    return f"{int(n):,}".replace(",", ".")
+    return f"{int(n):,}"
 
 
 def gaya(fig, tinggi=400):
@@ -339,7 +339,7 @@ def kartu_kredit_html(judul_kartu, nomor, pemegang, limit_str, util_pct, aksen="
       </div>
       <div class="cc-num">{nomor}</div>
       <div style="display:flex;justify-content:space-between;font-size:.76rem;color:#9CA3B2;margin-bottom:6px">
-        <span>PEMEGANG · <b style="color:#F3F5F8">{pemegang}</b></span>
+        <span>HOLDER · <b style="color:#F3F5F8">{pemegang}</b></span>
         <span>LIMIT · <b style="color:#F3F5F8">{limit_str}</b></span>
       </div>
       <div style="height:5px;border-radius:99px;background:#1E222B;overflow:hidden">
@@ -349,7 +349,7 @@ def kartu_kredit_html(judul_kartu, nomor, pemegang, limit_str, util_pct, aksen="
     """
 
 
-# ================================================================ BERANDA
+# ================================================================ HOME
 BERANDA = r"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -422,25 +422,25 @@ canvas:active{cursor:grabbing}
 </style></head><body>
 <div class="panel">
   <div class="kepala">
-    <div class="kicker">FINAL PROJECT · DATA MINING &amp; VISUALISASI</div>
-    <h1>Empat wajah nasabah<br>kartu kredit.</h1>
-    <p class="sub">Setiap titik adalah satu dari __N__ pemegang kartu. Geser atau tekan kanvas untuk menggerakkan sebaran,
-      atau pilih kartu segmen di bawah untuk menyorotinya.</p>
-    <div class="cc-hero" id="ccHero" title="Klik kartu segmen di bawah untuk ganti profil kartu">
+    <div class="kicker">FINAL PROJECT · DATA MINING &amp; VISUALIZATION</div>
+    <h1>Four faces of credit<br>card customers.</h1>
+    <p class="sub">Each dot represents one of __N__ cardholders. Drag or press the canvas to move the points,
+      or pick a segment card below to highlight it.</p>
+    <div class="cc-hero" id="ccHero" title="Click a segment card below to switch card profile">
       <div class="cc-top"><span id="ccTier">BLACK SILVER · PORTFOLIO</span><span>CONTACTLESS ◉</span></div>
       <div class="cc-mid"><div class="chip"></div><div class="cc-num" id="ccNum">4532 •••• •••• 8950</div></div>
       <div class="cc-bot"><span id="ccHolder">ALL CARDHOLDERS (__N__)</span><span id="ccStat">K-MEANS K=4 · DBSCAN</span></div>
     </div>
     <div class="mode" id="mode">
-      <button data-m="awan">Semua nasabah</button><button data-m="segmen">4 segmen</button>
-      <button data-m="pca">Peta PCA</button><button data-m="porsi">Porsi</button></div>
+      <button data-m="awan">All customers</button><button data-m="segmen">4 segments</button>
+      <button data-m="pca">PCA map</button><button data-m="porsi">Share</button></div>
   </div>
   <div class="kanvas"><canvas id="c"></canvas><div class="tip" id="tip"></div></div>
   <div class="ket" id="ket"></div>
 </div>
 <div class="kartu" id="kartu"></div>
 <script>
-const S=__SEG__, P=__TITIK__;   // P = [id, segmen, pc1, pc2, saldo, belanja, tarik]
+const S=__SEG__, P=__TITIK__;   // P = [id, segment, pc1, pc2, balance, purchases, cash_advance]
 const cv=document.getElementById('c'), x=cv.getContext('2d'), tip=document.getElementById('tip');
 const ccHero=document.getElementById('ccHero');
 const tenang=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -451,10 +451,10 @@ const batas=k=>{const a=P.map(p=>p[k]).sort((u,v)=>u-v);return [a[0],a[N-1]]};
 const bx=batas(2), by=batas(3);
 let W,H,mode='awan',sorot=-1,kunci=-1,t=0;
 let seret=false,px=-999,py=-999,vx=0,vy=0,geserX=0,geserY=0,gelombang=null;
-const KET={awan:'Sebelum segmentasi: semua nasabah bercampur.',
-  segmen:'K-Means (K = 4) mengelompokkan nasabah menurut cara memakai kartunya. Luas lingkaran sebanding dengan jumlah.',
-  pca:'Posisi asli pada PC1 (kanan = makin membawa saldo dan cash advance) dan PC2 (atas/bawah = intensitas belanja).',
-  porsi:'Setiap titik satu nasabah, diurutkan per segmen.'};
+const KET={awan:'Before segmentation: all customers mixed together.',
+  segmen:'K-Means (K = 4) groups customers by how they use their cards. Circle area scales with count.',
+  pca:'Actual position on PC1 (right = higher balance and cash advance) and PC2 (up/down = purchase intensity).',
+  porsi:'One dot per customer, sorted by segment.'};
 function updateHeroCard(idx){
   if(idx<0){
     document.getElementById('ccTier').textContent='BLACK SILVER · PORTFOLIO';
@@ -527,7 +527,7 @@ function setel(m){mode=m;document.getElementById('ket').textContent=KET[m];
 let putar=tenang?0:setInterval(()=>{const u=['awan','segmen','pca','porsi'];setel(u[(u.indexOf(mode)+1)%4])},6500);
 const henti=()=>clearInterval(putar);
 document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{henti();setel(b.dataset.m)});
-const uang=v=>'$'+v.toLocaleString('id-ID');
+const uang=v=>'$'+v.toLocaleString('en-US');
 cv.onpointerdown=e=>{henti();seret=true;const r=cv.getBoundingClientRect();px=e.clientX-r.left;py=e.clientY-r.top;
   gelombang={x:px,y:py,r:8,a:.75};};
 addEventListener('pointerup',()=>{seret=false;});
@@ -536,15 +536,15 @@ cv.onpointermove=e=>{henti();const r=cv.getBoundingClientRect(),mx=e.clientX-r.l
   let dk=81,pilih=-1;
   for(let i=0;i<N;i++){if(kunci>=0&&P[i][1]!==kunci)continue;const d=(pos[2*i]-mx)**2+(pos[2*i+1]-my)**2;if(d<dk){dk=d;pilih=i}}
   if(pilih<0){tip.style.display='none';return}const p=P[pilih];
-  tip.innerHTML=`<b>${p[0]}</b><br><span style="color:${S[p[1]].warna}">●</span> ${S[p[1]].nama}<br>Saldo ${uang(p[4])}<br>Belanja ${uang(p[5])}<br>Cash advance ${uang(p[6])}`;
+  tip.innerHTML=`<b>${p[0]}</b><br><span style="color:${S[p[1]].warna}">●</span> ${S[p[1]].nama}<br>Balance ${uang(p[4])}<br>Purchases ${uang(p[5])}<br>Cash advance ${uang(p[6])}`;
   tip.style.display='block';tip.style.left=Math.min(mx+14,W-tip.offsetWidth-6)+'px';
   tip.style.top=Math.min(my+14,H-tip.offsetHeight-6)+'px';};
 cv.onpointerleave=()=>tip.style.display='none';
 document.getElementById('kartu').innerHTML=S.map((s,n)=>`<div class="k" style="--c:${s.warna};animation-delay:${n*.12}s">
   <div class="k-tier"><span>${s.tier}</span><div class="k-mini-chip"></div></div>
-  <h3><i></i>${s.nama}</h3><div class="p">${s.porsi}</div><div class="j">${s.n} nasabah. ${s.ciri}</div>
-  <dl><dt>Saldo (median)</dt><dd>${s.saldo}</dd><dt>Belanja (median)</dt><dd>${s.belanja}</dd>
-  <dt>Cash advance (median)</dt><dd>${s.tarik}</dd><dt>Utilisasi (median)</dt><dd>${s.util}</dd></dl></div>`).join('');
+  <h3><i></i>${s.nama}</h3><div class="p">${s.porsi}</div><div class="j">${s.n} customers. ${s.ciri}</div>
+  <dl><dt>Balance (median)</dt><dd>${s.saldo}</dd><dt>Purchases (median)</dt><dd>${s.belanja}</dd>
+  <dt>Cash advance (median)</dt><dd>${s.tarik}</dd><dt>Utilization (median)</dt><dd>${s.util}</dd></dl></div>`).join('');
 document.querySelectorAll('.k').forEach((k,n)=>{
   k.onmousemove=e=>{const r=k.getBoundingClientRect();k.style.setProperty('--mx',(e.clientX-r.left)+'px');k.style.setProperty('--my',(e.clientY-r.top)+'px');};
   k.onmouseenter=()=>{sorot=n;if(kunci<0)updateHeroCard(n);};
@@ -563,7 +563,7 @@ def hal_beranda():
     for s in urutan:
         g = df[df["SEGMEN"] == s]
         seg.append(dict(
-            nama=s, pendek=s.replace(" (Pelunas Tagihan)", "").replace("Pengguna Cash", "Cash"),
+            nama=s, pendek=s.replace(" (Full Payers)", "").replace("Cash Advance Users", "Cash Adv."),
             warna=warna[s], tier=SEGMEN[s]["tier"], seri=SEGMEN[s]["seri"], ciri=SEGMEN[s]["ciri"],
             n=ribuan(jumlah[s]), porsi=f"{jumlah[s] / len(df):.1%}",
             saldo=f"${g['BALANCE'].median():,.0f}", belanja=f"${g['PURCHASES'].median():,.0f}",
@@ -575,62 +575,62 @@ def hal_beranda():
     st.iframe(BERANDA.replace("__N__", ribuan(len(df))).replace("__SEG__", json.dumps(seg))
               .replace("__TITIK__", json.dumps(titik, separators=(",", ":"))), height="content")
 
-    bagian("Rumusan masalah", "Pertanyaan yang dijawab")
+    bagian("Problem statement", "Questions answered")
     insight("rumusan")
     a, b, c, d = st.columns(4)
-    a.metric("Nasabah", ribuan(len(df)))
-    b.metric("Fitur final", len(FITUR_FINAL))
-    c.metric("Segmen utama (K-Means)", len(urutan))
-    d.metric("Anomali DBSCAN (Noise)", f"{int(df['DBSCAN_NOISE'].sum())} ({df['DBSCAN_NOISE'].mean():.1%})")
+    a.metric("Customers", ribuan(len(df)))
+    b.metric("Final features", len(FITUR_FINAL))
+    c.metric("Main segments (K-Means)", len(urutan))
+    d.metric("DBSCAN anomalies (Noise)", f"{int(df['DBSCAN_NOISE'].sum())} ({df['DBSCAN_NOISE'].mean():.1%})")
 
 
 # ================================================================ DATA & PREPROCESSING
 def hal_data():
-    st.header("Data dan preprocessing")
-    st.markdown("Mengecek duplikat dan missing value, menangani nilai yang tidak wajar, serta melihat outlier.")
+    st.header("Data and preprocessing")
+    st.markdown("Checking duplicates and missing values, fixing invalid entries, and inspecting outliers.")
     a, b, c, d = st.columns(4)
-    a.metric("Jumlah baris", ribuan(raw.shape[0]))
-    b.metric("Jumlah kolom", raw.shape[1])
-    c.metric("Baris duplikat", int(raw.duplicated().sum()))
-    d.metric("CUST_ID duplikat", int(raw["CUST_ID"].duplicated().sum()))
-    t1, t2 = st.tabs(["Contoh data", "Struktur kolom"])
+    a.metric("Row count", ribuan(raw.shape[0]))
+    b.metric("Column count", raw.shape[1])
+    c.metric("Duplicate rows", int(raw.duplicated().sum()))
+    d.metric("Duplicate CUST_ID", int(raw["CUST_ID"].duplicated().sum()))
+    t1, t2 = st.tabs(["Sample data", "Column structure"])
     with t1:
         tabel(raw.head(), hide_index=True)
     with t2:
-        tabel(pd.DataFrame({"Tipe": raw.dtypes.astype(str), "Terisi": raw.notna().sum(),
-                            "Kosong": raw.isna().sum()}), height=380)
+        tabel(pd.DataFrame({"Type": raw.dtypes.astype(str), "Non-null": raw.notna().sum(),
+                            "Missing": raw.isna().sum()}), height=380)
 
-    bagian("Missing value", "Nilai kosong hanya pada dua variabel")
+    bagian("Missing values", "Only two variables have gaps")
     kosong = raw.isna().sum()
     kosong = kosong[kosong > 0].sort_values()
     a, b = st.columns([3, 2])
     with a:
         fig = px.bar(x=kosong.values, y=kosong.index, orientation="h", color_discrete_sequence=[ACCENT],
                      text=[f"{v} ({v / len(raw):.2%})" for v in kosong.values],
-                     labels={"x": "Jumlah baris kosong", "y": ""})
+                     labels={"x": "Missing rows", "y": ""})
         fig.update_traces(textposition="outside", cliponaxis=False)
         fig.update_xaxes(range=[0, kosong.max() * 1.25])
         grafik(fig, 260)
     with b:
         mp = raw["MINIMUM_PAYMENTS"].isna()
-        st.metric("MINIMUM_PAYMENTS kosong dengan PAYMENTS = 0",
+        st.metric("Missing MINIMUM_PAYMENTS with PAYMENTS = 0",
                   f"{(raw.loc[mp, 'PAYMENTS'] == 0).mean():.1%}")
-        st.metric("CASH_ADVANCE_FREQUENCY di atas 1 (dibatasi)",
-                  f"{int((raw['CASH_ADVANCE_FREQUENCY'] > 1).sum())} baris")
+        st.metric("CASH_ADVANCE_FREQUENCY above 1 (capped)",
+                  f"{int((raw['CASH_ADVANCE_FREQUENCY'] > 1).sum())} rows")
     insight("missing")
     insight("imputasi")
 
-    bagian("Outlier", "Aturan IQR pada empat variabel nominal")
+    bagian("Outliers", "IQR rule on four nominal variables")
     kol = ["BALANCE", "PURCHASES", "CASH_ADVANCE", "PAYMENTS"]
     q1, q3 = df[kol].quantile(.25), df[kol].quantile(.75)
     out = ((df[kol] < q1 - 1.5 * (q3 - q1)) | (df[kol] > q3 + 1.5 * (q3 - q1))).sum()
     fig = px.bar(x=out.index, y=out.values, color_discrete_sequence=[ACCENT],
-                 text=[f"{v:,} ({v / len(df):.2%})" for v in out.values], labels={"x": "", "y": "Jumlah outlier"})
+                 text=[f"{v:,} ({v / len(df):.2%})" for v in out.values], labels={"x": "", "y": "Outlier count"})
     fig.update_traces(textposition="outside", cliponaxis=False)
     fig.update_yaxes(range=[0, out.max() * 1.2])
     grafik(fig, 320)
     fig = make_subplots(rows=2, cols=4, vertical_spacing=.12, horizontal_spacing=.07,
-                        subplot_titles=[f"{k} (asli)" for k in kol] + [f"{k} (log1p)" for k in kol])
+                        subplot_titles=[f"{k} (raw)" for k in kol] + [f"{k} (log1p)" for k in kol])
     for i, k in enumerate(kol):
         fig.add_trace(go.Box(y=df[k], marker_color=STEEL, name=k, boxpoints="outliers"), 1, i + 1)
         fig.add_trace(go.Box(y=np.log1p(df[k]), marker_color="#6EA8FE", name=k), 2, i + 1)
@@ -641,11 +641,11 @@ def hal_data():
     insight("outlier")
 
 
-# ================================================================ EKSPLORASI
+# ================================================================ EXPLORATION
 def hal_eda():
-    st.header("Eksplorasi data")
+    st.header("Data exploration")
     numerik = M["bersih"].columns.tolist()
-    bagian("Statistik deskriptif", "Rata-rata jauh di atas median")
+    bagian("Descriptive statistics", "Means sit far above medians")
     ringkas = M["bersih"].describe().T
     ringkas["skewness"] = M["bersih"].skew()
     tabel(ringkas.round(2), height=420)
@@ -655,7 +655,7 @@ def hal_eda():
     grafik(fig, 480)
     insight("deskriptif")
 
-    bagian("Distribusi", "Sebaran enam variabel utama")
+    bagian("Distributions", "Spread of six main variables")
     fitur = ["BALANCE", "PURCHASES", "CASH_ADVANCE", "CREDIT_LIMIT", "PAYMENTS", "PRC_FULL_PAYMENT"]
     fig = make_subplots(rows=2, cols=3, vertical_spacing=.16, horizontal_spacing=.07, subplot_titles=[
         f"{k} (skew {df[k].skew():.2f} · median {df[k].median():,.1f})" for k in fitur])
@@ -663,97 +663,97 @@ def hal_eda():
         isi, tepi = np.histogram(df[k], bins=40)
         r, c = i // 3 + 1, i % 3 + 1
         fig.add_trace(go.Bar(x=(tepi[:-1] + tepi[1:]) / 2, y=isi, width=np.diff(tepi) * .9, marker_color=ACCENT,
-                             hovertemplate="%{x:,.1f}: %{y} nasabah<extra></extra>"), r, c)
+                             hovertemplate="%{x:,.1f}: %{y} customers<extra></extra>"), r, c)
         fig.add_vline(x=df[k].median(), line_dash="dash", line_color="#D6655E", row=r, col=c)
     fig.update_layout(showlegend=False)
     fig.update_annotations(font_size=12)
     grafik(fig, 580)
     insight("distribusi")
 
-    bagian("Korelasi", "Korelasi antar variabel (data log1p)")
+    bagian("Correlation", "Pairwise correlation (log1p data)")
     peta_panas(np.log1p(M["bersih"][numerik]).corr(), 720, zmin=-1, zmax=1)
     insight("korelasi")
 
-    bagian("Pola penggunaan", "Belanja, tarik tunai, atau keduanya")
+    bagian("Usage patterns", "Purchases, cash advances, or both")
     pola = df["POLA_PENGGUNAAN"].value_counts()
     fig = px.bar(x=pola.index, y=pola.values / len(df) * 100, color_discrete_sequence=[ACCENT],
                  text=[f"{v / len(df):.1%} · {ribuan(v)}" for v in pola.values],
-                 labels={"x": "", "y": "Persen nasabah"})
+                 labels={"x": "", "y": "Share of customers (%)"})
     fig.update_traces(textposition="outside", cliponaxis=False)
     fig.update_yaxes(range=[0, pola.max() / len(df) * 118])
     grafik(fig, 360)
     insight("pola")
 
 
-# ================================================================ FITUR & PCA
+# ================================================================ FEATURES & PCA
 def hal_fitur():
-    st.header("Rekayasa fitur dan PCA")
-    st.markdown("Membuat fitur rasio perilaku, memilih fitur yang tidak redundan, lalu melakukan "
-                "`log1p` dan standardisasi (z-score).")
-    bagian("Fitur turunan", "Lima rasio perilaku")
+    st.header("Feature engineering and PCA")
+    st.markdown("Creating behavioral ratio features, removing redundant variables, then applying "
+                "`log1p` and z-score standardization.")
+    bagian("Engineered features", "Five behavioral ratios")
     tabel(pd.DataFrame([
-        ("CREDIT_UTIL", "BALANCE / CREDIT_LIMIT", "Seberapa besar saldo terhadap limit"),
-        ("PAYMENT_RATIO", "PAYMENTS / (BALANCE + 1)", "Pembayaran relatif terhadap saldo"),
-        ("CASH_SHARE", "CASH_ADVANCE / (CASH_ADVANCE + PURCHASES)", "Porsi cash advance"),
-        ("INST_SHARE", "INSTALLMENTS_PURCHASES / PURCHASES (maks. 1)", "Porsi pembelian cicilan"),
-        ("AVG_TICKET", "PURCHASES / PURCHASES_TRX", "Rata-rata nilai per transaksi"),
-    ], columns=["Fitur", "Rumus", "Makna"]), hide_index=True)
-    st.caption("Pembagian dengan nol menghasilkan NaN/inf dan diganti 0 (tidak ada aktivitas).")
+        ("CREDIT_UTIL", "BALANCE / CREDIT_LIMIT", "How much balance uses the credit limit"),
+        ("PAYMENT_RATIO", "PAYMENTS / (BALANCE + 1)", "Payments relative to balance"),
+        ("CASH_SHARE", "CASH_ADVANCE / (CASH_ADVANCE + PURCHASES)", "Share of cash advances"),
+        ("INST_SHARE", "INSTALLMENTS_PURCHASES / PURCHASES (max 1)", "Share of installment purchases"),
+        ("AVG_TICKET", "PURCHASES / PURCHASES_TRX", "Average spend per transaction"),
+    ], columns=["Feature", "Formula", "Meaning"]), hide_index=True)
+    st.caption("Division by zero yields NaN/inf and is replaced with 0 (no activity).")
     tabel(df[FITUR_TURUNAN].describe().T.round(2))
     insight("turunan")
 
-    bagian("Seleksi fitur", "Pasangan yang terlalu mirip")
+    bagian("Feature selection", "Overly similar pairs")
     asli = [k for k in M["bersih"].columns if k != "TENURE"]
     kor = np.log1p(M["bersih"][asli]).corr()
     pasang = [(f"{a} × {b}", kor.loc[a, b]) for i, a in enumerate(asli) for b in asli[i + 1:]
               if abs(kor.loc[a, b]) > .85]
-    pasang = pd.DataFrame(pasang, columns=["pasangan", "korelasi"]).sort_values("korelasi")
-    fig = px.bar(pasang, x="korelasi", y="pasangan", orientation="h", color_discrete_sequence=[ACCENT],
-                 text_auto=".2f", labels={"pasangan": ""})
+    pasang = pd.DataFrame(pasang, columns=["pair", "correlation"]).sort_values("correlation")
+    fig = px.bar(pasang, x="correlation", y="pair", orientation="h", color_discrete_sequence=[ACCENT],
+                 text_auto=".2f", labels={"pair": ""})
     fig.update_xaxes(range=[0, 1])
     grafik(fig, 340)
     a, b = st.columns(2)
-    a.metric("Nasabah dengan TENURE = 12", f"{(df['TENURE'] == 12).mean():.1%}")
-    b.metric("Jumlah fitur final", len(FITUR_FINAL))
+    a.metric("Customers with TENURE = 12", f"{(df['TENURE'] == 12).mean():.1%}")
+    b.metric("Final feature count", len(FITUR_FINAL))
     st.markdown(" ".join(f"`{f}`" for f in FITUR_FINAL))
     insight("seleksi")
 
-    bagian("Transformasi", "Skewness sebelum dan sesudah log1p")
+    bagian("Transformation", "Skewness before and after log1p")
     awal, akhir = df[FITUR_FINAL].skew(), np.log1p(df[FITUR_FINAL]).skew()
     fig = go.Figure()
     for f in FITUR_FINAL:
         fig.add_scatter(x=[awal[f], akhir[f]], y=[f, f], mode="lines", line=dict(color="#49505F", width=3),
                         showlegend=False, hoverinfo="skip")
-    for nama, data, w in [("Asli", awal, "#E5B24C"), ("log1p", akhir, "#6EA8FE")]:
+    for nama, data, w in [("Raw", awal, "#E5B24C"), ("log1p", akhir, "#6EA8FE")]:
         fig.add_scatter(x=data.values, y=data.index, mode="markers", name=nama,
                         marker=dict(size=11, color=w, line=dict(width=2, color=PANEL)))
     fig.update_xaxes(title="Skewness")
     fig.update_layout(legend=dict(orientation="h", y=1.1))
     grafik(fig, 460)
-    st.caption(f"Ukuran data clustering: {ribuan(Z.shape[0])} baris × {Z.shape[1]} fitur. "
-               f"Rata-rata kolom Z = {abs(Z.mean()):.3f}, standar deviasi = {Z.std():.3f}.")
-    tabel(pd.DataFrame({"skew_asli": awal, "skew_log1p": akhir}).round(2))
+    st.caption(f"Clustering matrix shape: {ribuan(Z.shape[0])} rows × {Z.shape[1]} features. "
+               f"Column mean Z = {abs(Z.mean()):.3f}, standard deviation = {Z.std():.3f}.")
+    tabel(pd.DataFrame({"raw_skew": awal, "log1p_skew": akhir}).round(2))
     insight("transformasi")
 
-    bagian("PCA", "Struktur variansi")
-    st.markdown("PCA dipakai untuk memahami struktur data dan memvisualisasikan cluster, "
-                "bukan sebagai input clustering.")
+    bagian("PCA", "Variance structure")
+    st.markdown("PCA is used to understand structure and plot clusters, "
+                "not as clustering input.")
     pc = [f"PC{i + 1}" for i in range(len(var_ratio))]
-    fig = go.Figure([go.Bar(x=pc, y=var_ratio * 100, name="Varians tiap komponen", marker_color=ACCENT),
-                     go.Scatter(x=pc, y=np.cumsum(var_ratio) * 100, name="Varians kumulatif",
+    fig = go.Figure([go.Bar(x=pc, y=var_ratio * 100, name="Variance per component", marker_color=ACCENT),
+                     go.Scatter(x=pc, y=np.cumsum(var_ratio) * 100, name="Cumulative variance",
                                 mode="lines+markers", line=dict(color="#E5B24C", width=2))])
-    fig.update_yaxes(title="Varians (%)")
+    fig.update_yaxes(title="Variance (%)")
     fig.update_layout(legend=dict(orientation="h", y=1.1))
     grafik(fig, 380)
-    tabel(pd.DataFrame({"komponen": pc, "varians_pct": var_ratio * 100,
-                        "kumulatif_pct": np.cumsum(var_ratio) * 100}).round(1), hide_index=True)
+    tabel(pd.DataFrame({"component": pc, "variance_pct": var_ratio * 100,
+                        "cumulative_pct": np.cumsum(var_ratio) * 100}).round(1), hide_index=True)
     insight("pca")
-    bagian("Loading", "Empat komponen utama pertama")
+    bagian("Loadings", "First four principal components")
     peta_panas(pd.DataFrame(M["pca"].components_[:4].T, index=FITUR_FINAL, columns=pc[:4]), 520)
     insight("loading")
 
 
-# ================================================================ KLASTER & MODEL
+# ================================================================ CLUSTERS & MODELS
 def sebaran_2d(label, judul_grafik, palet):
     fig = go.Figure()
     for k in range(4):
@@ -767,51 +767,51 @@ def sebaran_2d(label, judul_grafik, palet):
 
 
 def hal_model():
-    st.header("Jumlah klaster dan perbandingan model")
-    st.markdown("Menentukan jumlah klaster dengan **elbow, silhouette, dan dendrogram**, lalu membandingkan "
-                "**K-Means**, **Hierarchical Ward**, dan **DBSCAN** untuk memilih pendekatan terbaik.")
+    st.header("Cluster count and model comparison")
+    st.markdown("Selecting cluster count with **elbow, silhouette, and dendrogram**, then comparing "
+                "**K-Means**, **Hierarchical Ward**, and **DBSCAN** to pick the best approach.")
     ev, tautan, k_dist, db_sens = evaluasi(Z)
 
-    bagian("Elbow dan silhouette", "Berapa klaster yang masuk akal?")
+    bagian("Elbow and silhouette", "How many clusters make sense?")
     a, b = st.columns(2)
     with a:
         fig = px.line(ev, x="k", y="inertia", markers=True, title="Elbow (inertia)",
                       color_discrete_sequence=[ACCENT])
         grafik(fig, 360)
     with b:
-        fig = px.line(ev, x="k", y="K-Means", markers=True, title="Silhouette K-Means",
+        fig = px.line(ev, x="k", y="K-Means", markers=True, title="K-Means silhouette",
                       color_discrete_sequence=["#6EA8FE"], labels={"K-Means": "silhouette"})
         grafik(fig, 360)
-    tabel(ev[["k", "inertia", "K-Means", "penurunan_inertia"]].rename(columns={"K-Means": "silhouette"}).round(3),
+    tabel(ev[["k", "inertia", "K-Means", "inertia_drop"]].rename(columns={"K-Means": "silhouette"}).round(3),
           hide_index=True)
     insight("elbow")
 
-    bagian("Dendrogram", "Hierarchical Ward, 20 cabang terakhir")
+    bagian("Dendrogram", "Hierarchical Ward, last 20 branches")
     d = dendrogram(tautan, truncate_mode="lastp", p=20, no_plot=True)
     fig = go.Figure()
     for x, y in zip(d["icoord"], d["dcoord"]):
         fig.add_scatter(x=x, y=y, mode="lines", line=dict(color=ACCENT, width=2), showlegend=False,
-                        hovertemplate="jarak %{y:.1f}<extra></extra>")
+                        hovertemplate="distance %{y:.1f}<extra></extra>")
     fig.update_xaxes(tickvals=list(range(5, 10 * len(d["ivl"]), 10)), ticktext=d["ivl"],
-                     title="Jumlah nasabah di cabang", showgrid=False)
-    fig.update_yaxes(title="Jarak Ward")
+                     title="Customers in branch", showgrid=False)
+    fig.update_yaxes(title="Ward distance")
     grafik(fig, 440)
     jarak = tautan[-6:, 2][::-1]
     a, b = st.columns(2)
     with a:
         fig = px.bar(x=[f"{i + 2} → {i + 1}" for i in range(5)], y=jarak[:5], text_auto=".1f",
-                     color_discrete_sequence=[STEEL], title="Jarak penggabungan terakhir",
-                     labels={"x": "Klaster digabung", "y": "Jarak"})
+                     color_discrete_sequence=[STEEL], title="Last merge distances",
+                     labels={"x": "Clusters merged", "y": "Distance"})
         grafik(fig, 340)
     with b:
         lompat = [jarak[k - 2] - jarak[k - 1] for k in range(2, 7)]
         fig = px.bar(x=[f"K = {k}" for k in range(2, 7)], y=lompat, text_auto=".1f",
-                     color_discrete_sequence=[ACCENT], title="Lompatan jarak per pemotongan",
-                     labels={"x": "", "y": "Lompatan"})
+                     color_discrete_sequence=[ACCENT], title="Distance jump per cut",
+                     labels={"x": "", "y": "Jump"})
         grafik(fig, 340)
     insight("dendrogram")
 
-    bagian("Keputusan K", "Tabel silang K = 4 (baris) dan K = 3 (kolom)")
+    bagian("Choosing K", "Cross-tabulation: K = 4 (rows) vs K = 3 (columns)")
     k3 = KMeans(n_clusters=3, n_init=10, random_state=42).fit_predict(Z)
     silang = pd.crosstab(df["CLUSTER"].to_numpy(), k3)
     silang.index = [f"K4 cluster {i}" for i in silang.index]
@@ -819,23 +819,23 @@ def hal_model():
     peta_panas(silang, 340, teks="d", skala=[[0, "#12151C"], [1, "#C8CDD5"]], tengah=None)
     insight("keputusan")
 
-    bagian("K-Means vs Hierarchical Ward", "Perbandingan pada K = 4 dan lintas k")
+    bagian("K-Means vs Hierarchical Ward", "Comparison at K = 4 and across k")
     label_hc = fcluster(tautan, t=4, criterion="maxclust") - 1
     k4 = ev.set_index("k").loc[4]
     a, b = st.columns(2)
-    a.metric("Silhouette K-Means (K = 4)", f"{k4['K-Means']:.3f}")
-    b.metric("Silhouette Hierarchical Ward (K = 4)", f"{k4['Hierarchical Ward']:.3f}")
+    a.metric("K-Means silhouette (K = 4)", f"{k4['K-Means']:.3f}")
+    b.metric("Hierarchical Ward silhouette (K = 4)", f"{k4['Hierarchical Ward']:.3f}")
     ukuran = pd.DataFrame({"K-Means": np.bincount(df["CLUSTER"]), "Hierarchical Ward": np.bincount(label_hc)},
                           index=[f"Cluster {i}" for i in range(4)])
     a, b = st.columns(2)
     with a:
-        fig = px.bar(ukuran, barmode="group", text_auto=True, title="Ukuran cluster",
-                     color_discrete_sequence=["#6EA8FE", "#E5B24C"], labels={"index": "", "value": "Nasabah"})
+        fig = px.bar(ukuran, barmode="group", text_auto=True, title="Cluster sizes",
+                     color_discrete_sequence=["#6EA8FE", "#E5B24C"], labels={"index": "", "value": "Customers"})
         fig.update_layout(legend=dict(orientation="h", y=-.15))
         grafik(fig, 400)
     with b:
         fig = px.line(ev[ev["k"] <= 8], x="k", y=["K-Means", "Hierarchical Ward"], markers=True,
-                      title="Silhouette untuk beberapa k", color_discrete_sequence=["#6EA8FE", "#E5B24C"],
+                      title="Silhouette across k", color_discrete_sequence=["#6EA8FE", "#E5B24C"],
                       labels={"value": "silhouette"})
         fig.update_layout(legend=dict(orientation="h", y=-.2))
         grafik(fig, 400)
@@ -843,7 +843,7 @@ def hal_model():
     tabel(ev.loc[ev["k"] <= 8, ["k", "K-Means", "Hierarchical Ward"]].round(3), hide_index=True)
     insight("banding")
 
-    bagian("Visualisasi cluster", f"Proyeksi PCA, PC1 + PC2 = {var_ratio[:2].sum():.1%} varians")
+    bagian("Cluster visualization", f"PCA projection, PC1 + PC2 = {var_ratio[:2].sum():.1%} variance")
     palet = [warna[M["nama"][k]] for k in range(4)]
     _, pasangan = linear_sum_assignment(pd.crosstab(label_hc, df["CLUSTER"].to_numpy()).to_numpy(), maximize=True)
     a, b = st.columns(2)
@@ -851,11 +851,11 @@ def hal_model():
         sebaran_2d(df["CLUSTER"].to_numpy(), "K-Means (K = 4)", palet)
     with b:
         sebaran_2d(label_hc, "Hierarchical Ward (K = 4)", [palet[j] for j in pasangan])
-    st.caption("Warna pada Ward mengikuti klaster K-Means yang paling mirip; nomor klasternya tetap milik Ward.")
+    st.caption("Ward colors match the closest K-Means cluster; cluster numbers remain Ward's own.")
     insight("sebaran")
 
     # ------------------------------------------------------------ DBSCAN
-    bagian("Metode tambahan: DBSCAN", "Uji kepadatan dan deteksi nasabah tidak lazim (noise)")
+    bagian("Additional method: DBSCAN", "Density check and atypical customer (noise) detection")
     insight("dbscan_intro")
 
     a, b = st.columns([3, 2])
@@ -864,29 +864,29 @@ def hal_model():
         fig.add_scatter(x=np.arange(len(k_dist)), y=k_dist, mode="lines", line=dict(color="#6EA8FE", width=2),
                         name=f"k-distance (k={M['min_samples']})")
         fig.add_hline(y=M["eps"], line_dash="dash", line_color="#E5B24C",
-                      annotation_text=f"eps pilihan = {M['eps']}", annotation_position="top left")
+                      annotation_text=f"chosen eps = {M['eps']}", annotation_position="top left")
         fig.update_layout(title=f"K-Distance Plot (min_samples = {M['min_samples']})", showlegend=False)
-        fig.update_xaxes(title="Nasabah (diurutkan)")
-        fig.update_yaxes(title=f"Jarak ke tetangga ke-{M['min_samples']}")
+        fig.update_xaxes(title="Customers (sorted)")
+        fig.update_yaxes(title=f"Distance to {M['min_samples']}nd neighbor")
         grafik(fig, 350)
     with b:
         persentil = pd.DataFrame({
-            "Persentil": ["Ke-50", "Ke-80 (titik tekuk)", "Ke-90", "Ke-95", "Ke-99"],
-            "Jarak": [f"{np.percentile(k_dist, q):.2f}" for q in [50, 80, 90, 95, 99]]
+            "Percentile": ["50th", "80th (elbow)", "90th", "95th", "99th"],
+            "Distance": [f"{np.percentile(k_dist, q):.2f}" for q in [50, 80, 90, 95, 99]]
         })
         tabel(persentil, hide_index=True)
-        st.metric("Nasabah dengan k-distance > 1,4", f"{(k_dist > M['eps']).mean():.1%}")
+        st.metric("Customers with k-distance > 1.4", f"{(k_dist > M['eps']).mean():.1%}")
 
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(go.Scatter(x=db_sens["eps"], y=db_sens["noise_pct"], mode="lines+markers",
                              name="Noise (%)", line=dict(color="#E06C94", width=2.5)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=db_sens["eps"], y=db_sens["jumlah_cluster"], mode="lines+markers",
-                             name="Jumlah cluster", line=dict(color="#3AD2B8", width=2.5, dash="dot")), secondary_y=True)
-    fig.update_layout(title=f"Sensitivitas eps (min_samples = {M['min_samples']})",
+    fig.add_trace(go.Scatter(x=db_sens["eps"], y=db_sens["n_clusters"], mode="lines+markers",
+                             name="Number of clusters", line=dict(color="#3AD2B8", width=2.5, dash="dot")), secondary_y=True)
+    fig.update_layout(title=f"eps sensitivity (min_samples = {M['min_samples']})",
                       legend=dict(orientation="h", y=1.12))
     fig.update_xaxes(title="eps")
     fig.update_yaxes(title_text="Noise (%)", secondary_y=False)
-    fig.update_yaxes(title_text="Jumlah cluster", secondary_y=True)
+    fig.update_yaxes(title_text="Number of clusters", secondary_y=True)
     grafik(fig, 360)
     tabel(db_sens.round(3), hide_index=True)
     insight("dbscan_sens")
@@ -898,19 +898,19 @@ def hal_model():
     ari_non = adjusted_rand_score(df["CLUSTER"].to_numpy()[bukan_noise], label_db[bukan_noise])
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Cluster DBSCAN (tanpa noise)", len(set(label_db)) - 1)
-    c2.metric("Nasabah Noise (-1)", f"{int((~bukan_noise).sum())} ({(~bukan_noise).mean():.1%})")
-    c3.metric("Silhouette Non-Noise (DBSCAN vs KM)", f"{sil_db:.3f} vs {sil_km_non:.3f}")
-    c4.metric("Adjusted Rand Index (Non-Noise)", f"{ari_non:.3f}")
+    c1.metric("DBSCAN clusters (excl. noise)", len(set(label_db)) - 1)
+    c2.metric("Noise customers (-1)", f"{int((~bukan_noise).sum())} ({(~bukan_noise).mean():.1%})")
+    c3.metric("Non-noise silhouette (DBSCAN vs KM)", f"{sil_db:.3f} vs {sil_km_non:.3f}")
+    c4.metric("Adjusted Rand Index (non-noise)", f"{ari_non:.3f}")
 
     a, b = st.columns(2)
     with a:
         fig = go.Figure()
         fig.add_trace(go.Scattergl(x=PC[bukan_noise, 0], y=PC[bukan_noise, 1], mode="markers",
-                                   name="Cluster inti (93,6%)", marker=dict(size=4, color="#8F96A3", opacity=.45)))
+                                   name="Core clusters (93.6%)", marker=dict(size=4, color="#8F96A3", opacity=.45)))
         fig.add_trace(go.Scattergl(x=PC[~bukan_noise, 0], y=PC[~bukan_noise, 1], mode="markers",
-                                   name="Noise / tidak lazim (6,4%)", marker=dict(size=6, color="#E06C94", opacity=.9)))
-        fig.update_layout(title="Sebaran DBSCAN pada PCA (Inti vs Noise)", legend=dict(orientation="h", y=-.18))
+                                   name="Noise / atypical (6.4%)", marker=dict(size=6, color="#E06C94", opacity=.9)))
+        fig.update_layout(title="DBSCAN spread on PCA (Core vs Noise)", legend=dict(orientation="h", y=-.18))
         fig.update_xaxes(title="PC1")
         fig.update_yaxes(title="PC2")
         grafik(fig, 440)
@@ -918,7 +918,7 @@ def hal_model():
         noise_km = (df["DBSCAN_NOISE"].groupby(df["SEGMEN"]).mean() * 100).loc[urutan]
         fig = px.bar(x=noise_km.index, y=noise_km.values, text=[f"{v:.1f}%" for v in noise_km.values],
                      color=noise_km.index, color_discrete_map=warna,
-                     title="Persentase Noise DBSCAN per Segmen K-Means", labels={"x": "", "y": "Persen noise (%)"})
+                     title="DBSCAN Noise % per K-Means Segment", labels={"x": "", "y": "Noise (%)"})
         fig.update_traces(textposition="outside", cliponaxis=False)
         fig.update_yaxes(range=[0, noise_km.max() * 1.25])
         fig.update_layout(showlegend=False)
@@ -929,30 +929,30 @@ def hal_model():
     tabel(silang_db)
     insight("dbscan_hasil")
 
-    bagian("Profil noise DBSCAN", "Siapa 571 nasabah dengan perilaku tidak lazim?")
+    bagian("DBSCAN noise profile", "Who are the 571 atypical customers?")
     a, b = st.columns([2, 3])
     with a:
         z_df = pd.DataFrame(Z, columns=FITUR_FINAL, index=df.index)
-        z_noise = pd.DataFrame({"Noise": z_df[~bukan_noise].mean(), "Bukan Noise": z_df[bukan_noise].mean()})
+        z_noise = pd.DataFrame({"Noise": z_df[~bukan_noise].mean(), "Non-Noise": z_df[bukan_noise].mean()})
         peta_panas(z_noise, 430)
     with b:
         med_noise = df.groupby("DBSCAN_NOISE")[KOLOM_NOISE].median().rename(
-            index={False: "Bukan Noise (8.379)", True: "Noise (571)"}).T.round(2)
+            index={False: "Non-Noise (8,379)", True: "Noise (571)"}).T.round(2)
         tabel(med_noise, height=430)
     insight("dbscan_noise")
 
-    bagian("Perbandingan akhir model", "Mana metode yang paling bagus?")
+    bagian("Final model comparison", "Which method works best?")
     ringkas_model = pd.DataFrame([
-        ("K-Means (K = 4)", "4 segmen seimbang (11,7%–38,8%)", f"{k4['K-Means']:.3f}",
-         "Terpilih sebagai model utama: segmen tajam, ada centroid untuk nasabah baru."),
-        ("Hierarchical Ward (K = 4)", "4 segmen (14,3%–44,0%)", f"{k4['Hierarchical Ward']:.3f}",
-         "Pembanding struktur; dendrogram membantu melihat hierarki penggabungan."),
-        ("DBSCAN (eps=1,4; min=22)", "1 klaster besar (92,9%) + 2 mini + 6,4% noise", f"{sil_db:.3f} (non-noise)",
-         "Tidak cocok untuk segmentasi utama, tetapi efektif mendeteksi 571 nasabah anomali."),
-    ], columns=["Metode", "Struktur Hasil", "Silhouette", "Peran dalam Analisis"])
+        ("K-Means (K = 4)", "4 balanced segments (11.7%–38.8%)", f"{k4['K-Means']:.3f}",
+         "Selected as main model: clear segments, centroids available for new customers."),
+        ("Hierarchical Ward (K = 4)", "4 segments (14.3%–44.0%)", f"{k4['Hierarchical Ward']:.3f}",
+         "Structural benchmark; dendrogram helps read merge hierarchy."),
+        ("DBSCAN (eps=1.4; min=22)", "1 large cluster (92.9%) + 2 mini + 6.4% noise", f"{sil_db:.3f} (non-noise)",
+         "Not suitable for primary segmentation, but flags 571 anomalous accounts."),
+    ], columns=["Method", "Output Structure", "Silhouette", "Role in Analysis"])
     tabel(ringkas_model, hide_index=True)
 
-    st.markdown("**Tampilan 3D K-Means** (tekan ▶ Putar, atau seret dengan mouse)")
+    st.markdown("**3D K-Means view** (click ▶ Play, or drag with mouse)")
     fig = go.Figure()
     for s in urutan:
         m = (df["SEGMEN"] == s).to_numpy()
@@ -968,45 +968,45 @@ def hal_model():
         legend=dict(orientation="h", y=0, itemsizing="constant"),
         updatemenus=[dict(type="buttons", direction="left", showactive=False, x=0, y=1.06, xanchor="left",
                           bgcolor="#181C24", font=dict(color="#F2F4F8"), buttons=[
-            dict(label="▶ Putar", method="animate", args=[None, dict(
+            dict(label="▶ Play", method="animate", args=[None, dict(
                 frame=dict(duration=80, redraw=True), transition=dict(duration=0), fromcurrent=True)]),
-            dict(label="⏸ Jeda", method="animate", args=[[None], dict(
+            dict(label="⏸ Pause", method="animate", args=[[None], dict(
                 frame=dict(duration=0, redraw=False), mode="immediate")])])])
     grafik(fig, 620)
-    bagian("Model final", "K-Means dengan K = 4 + Pelengkap DBSCAN")
+    bagian("Final model", "K-Means with K = 4 + DBSCAN supplement")
     insight("final")
 
 
-# ================================================================ PROFIL SEGMEN
+# ================================================================ SEGMENT PROFILES
 def hal_segmen():
-    st.header("Profil segmen")
-    st.markdown("Karakteristik tiap cluster: skala asli, profil relatif (z-score), dan fitur pembeda.")
-    bagian("Ukuran", "Jumlah nasabah per segmen")
+    st.header("Segment profiles")
+    st.markdown("Traits of each cluster: original scale, relative profile (z-score), and key splitting features.")
+    bagian("Sizes", "Customers per segment")
     a, b = st.columns([2, 3])
     with a:
         fig = go.Figure(go.Pie(labels=urutan, values=[jumlah[s] for s in urutan], hole=.66, sort=False,
                                marker=dict(colors=[warna[s] for s in urutan], line=dict(color=PANEL, width=3))))
-        fig.add_annotation(text=f"<b>{ribuan(len(df))}</b><br>nasabah", showarrow=False, font_size=18,
+        fig.add_annotation(text=f"<b>{ribuan(len(df))}</b><br>customers", showarrow=False, font_size=18,
                            font_color="#F2F4F8")
         fig.update_layout(legend=dict(orientation="h", y=-.05))
         grafik(fig, 400)
     with b:
         uk = df["CLUSTER"].value_counts().sort_index()
-        tabel(pd.DataFrame({"Cluster": uk.index, "Segmen": [M["nama"][c] for c in uk.index],
-                            "Jumlah": uk.values, "Persen": (uk.values / len(df) * 100).round(1)}), hide_index=True)
-        bagian("Penamaan", "Aturan dari median tiap cluster")
+        tabel(pd.DataFrame({"Cluster": uk.index, "Segment": [M["nama"][c] for c in uk.index],
+                            "Count": uk.values, "Percent": (uk.values / len(df) * 100).round(1)}), hide_index=True)
+        bagian("Naming", "Rule based on each cluster's median")
         tabel(pd.DataFrame([
-            ("Pengguna Pasif", "Frekuensi belanja < 0,3 dan frekuensi cash advance < 0,05"),
-            ("Pengguna Cash Advance", "Frekuensi belanja < 0,3 dan frekuensi cash advance ≥ 0,1"),
-            ("Transactor", "Pelunasan penuh ≥ 0,3"),
-            ("Revolver Pembelian", "Selain kondisi di atas"),
-        ], columns=["Segmen", "Aturan"]), hide_index=True)
+            ("Passive Users", "Purchase frequency < 0.3 and cash advance frequency < 0.05"),
+            ("Cash Advance Users", "Purchase frequency < 0.3 and cash advance frequency ≥ 0.1"),
+            ("Transactors", "Full payment ratio ≥ 0.3"),
+            ("Purchase Revolvers", "All other cases"),
+        ], columns=["Segment", "Rule"]), hide_index=True)
     insight("penamaan")
 
     nama_kolom = {c: f"C{c} · {M['nama'][c]}" for c in sorted(M["nama"])}
-    bagian("Skala asli", "Profil median dan rata-rata")
+    bagian("Original scale", "Median and mean profiles")
     median = df.groupby("CLUSTER")[KOLOM_PROFIL].median()
-    t1, t2, t3 = st.tabs(["Perbandingan visual", "Tabel median", "Tabel rata-rata"])
+    t1, t2, t3 = st.tabs(["Visual comparison", "Median table", "Mean table"])
     with t1:
         pilih = ["BALANCE", "PURCHASES", "CASH_ADVANCE", "PURCHASES_FREQUENCY", "CREDIT_UTIL",
                  "PRC_FULL_PAYMENT", "INST_SHARE", "CREDIT_LIMIT"]
@@ -1030,27 +1030,27 @@ def hal_segmen():
         tabel(df.groupby("CLUSTER")[KOLOM_PROFIL].mean().T.rename(columns=nama_kolom).round(2), height=495)
     insight("profil")
 
-    bagian("Profil relatif", "Rata-rata z-score (merah di atas rata-rata, biru di bawah)")
+    bagian("Relative profile", "Mean z-score (red above average, blue below)")
     zz = pd.DataFrame(Z, columns=FITUR_FINAL, index=df.index).groupby(df["SEGMEN"]).mean().loc[urutan]
     peta_panas(zz, 470)
-    s = st.segmented_control("Sidik jari segmen", urutan, default=urutan[0]) or urutan[0]
+    s = st.segmented_control("Segment fingerprint", urutan, default=urutan[0]) or urutan[0]
     fig = go.Figure(go.Scatterpolar(r=list(zz.loc[s]) + [zz.loc[s].iloc[0]], theta=FITUR_FINAL + FITUR_FINAL[:1],
                                     fill="toself", line=dict(color=warna[s], width=2), name=s))
     fig.add_scatterpolar(r=[0] * 12, theta=FITUR_FINAL + FITUR_FINAL[:1], mode="lines",
-                         line=dict(color=SILVER, dash="dot"), name="Rata-rata seluruh nasabah")
+                         line=dict(color=SILVER, dash="dot"), name="Overall average")
     fig.update_layout(polar=dict(bgcolor=PANEL, radialaxis=dict(range=[-2.5, 1.6], gridcolor=GRID),
                                  angularaxis=dict(gridcolor=GRID)), legend=dict(orientation="h", y=-.12))
     grafik(fig, 500)
     insight("zscore")
 
-    bagian("Decision tree", "Fitur yang paling membedakan segmen")
+    bagian("Decision tree", "Features that separate segments best")
     X = pd.DataFrame(Z, columns=FITUR_FINAL)
     Xtr, Xte, ytr, yte = train_test_split(X, df["CLUSTER"].values, test_size=.2,
                                           stratify=df["CLUSTER"].values, random_state=42)
     pohon = DecisionTreeClassifier(max_depth=3, random_state=42).fit(Xtr, ytr)
     a, b = st.columns(2)
-    a.metric("Akurasi data latih", f"{accuracy_score(ytr, pohon.predict(Xtr)):.3f}")
-    b.metric("Akurasi data uji", f"{accuracy_score(yte, pohon.predict(Xte)):.3f}")
+    a.metric("Training accuracy", f"{accuracy_score(ytr, pohon.predict(Xtr)):.3f}")
+    b.metric("Test accuracy", f"{accuracy_score(yte, pohon.predict(Xte)):.3f}")
     imp = pd.Series(pohon.feature_importances_, index=FITUR_FINAL)
     imp = imp[imp > 0].sort_values()
     fig = px.bar(x=imp.values, y=imp.index, orientation="h", text_auto=".3f", color_discrete_sequence=[ACCENT],
@@ -1058,57 +1058,57 @@ def hal_segmen():
     grafik(fig, 340)
     insight("pohon")
 
-    bagian("Kontribusi", "Peran tiap segmen dalam portofolio (%)")
+    bagian("Contribution", "Each segment's share of the portfolio (%)")
     kol = ["BALANCE", "PURCHASES", "CASH_ADVANCE", "PAYMENTS", "CREDIT_LIMIT"]
     kontribusi = (df.groupby("SEGMEN")[kol].sum() / df[kol].sum() * 100).loc[urutan]
-    kontribusi.insert(0, "persen_nasabah", jumlah.loc[urutan] / len(df) * 100)
+    kontribusi.insert(0, "customer_pct", jumlah.loc[urutan] / len(df) * 100)
     panjang = kontribusi.reset_index().melt("SEGMEN")
     fig = px.bar(panjang, x="variable", y="value", color="SEGMEN", barmode="group", text_auto=".0f",
-                 color_discrete_map=warna, labels={"variable": "", "value": "Persen terhadap total"})
+                 color_discrete_map=warna, labels={"variable": "", "value": "Share of total (%)"})
     fig.update_layout(legend=dict(orientation="h", y=1.14))
     grafik(fig, 440)
     tabel(kontribusi.round(1))
     insight("kontribusi")
 
 
-# ================================================================ DIREKTORI & SKRINING
+# ================================================================ DIRECTORY & SCREENING
 def hal_nasabah():
-    st.header("Direktori dan skrining nasabah")
+    st.header("Customer directory and screening")
     a, b, c = st.columns([2.4, 1.3, 1.3])
-    pilih = a.multiselect("Segmen", urutan, default=urutan)
-    filter_db = b.selectbox("Status DBSCAN", ["Semua nasabah", "Cluster inti (non-noise)", "Noise / perilaku tidak lazim"])
-    cari = c.text_input("Cari CUST_ID", placeholder="C10001")
+    pilih = a.multiselect("Segment", urutan, default=urutan)
+    filter_db = b.selectbox("DBSCAN status", ["All customers", "Core clusters (non-noise)", "Noise / atypical behavior"])
+    cari = c.text_input("Search CUST_ID", placeholder="C10001")
     hasil = df[df["SEGMEN"].isin(pilih)]
-    if filter_db == "Cluster inti (non-noise)":
+    if filter_db == "Core clusters (non-noise)":
         hasil = hasil[~hasil["DBSCAN_NOISE"]]
-    elif filter_db == "Noise / perilaku tidak lazim":
+    elif filter_db == "Noise / atypical behavior":
         hasil = hasil[hasil["DBSCAN_NOISE"]]
     if cari:
         hasil = hasil[hasil.index.str.contains(cari.strip(), case=False, regex=False)]
-    st.caption(f"{ribuan(len(hasil))} nasabah cocok")
+    st.caption(f"{ribuan(len(hasil))} matching customers")
     tabel(hasil[["SEGMEN", "DBSCAN_NOISE", "BALANCE", "CREDIT_LIMIT", "CREDIT_UTIL", "PURCHASES",
                  "CASH_ADVANCE", "PAYMENTS", "PRC_FULL_PAYMENT"]].round(2), height=380)
 
-    bagian("Skrining", "Petakan nasabah baru ke segmen & kartu virtual")
+    bagian("Screening", "Map a new customer to a segment & virtual card")
     with st.form("skrining"):
         a, b, c = st.columns(3)
-        saldo = a.number_input("Saldo (BALANCE)", 0.0, value=1500.0, step=100.0)
-        limit = a.number_input("Limit kredit", 50.0, value=3000.0, step=500.0)
-        bayar = a.number_input("Total pembayaran", 0.0, value=850.0, step=100.0)
-        belanja = b.number_input("Total belanja", 0.0, value=500.0, step=100.0)
-        cicil = b.number_input("Belanja secara cicilan", 0.0, value=100.0, step=100.0)
-        trx = b.number_input("Jumlah transaksi belanja", 0, value=8)
+        saldo = a.number_input("Balance (BALANCE)", 0.0, value=1500.0, step=100.0)
+        limit = a.number_input("Credit limit", 50.0, value=3000.0, step=500.0)
+        bayar = a.number_input("Total payments", 0.0, value=850.0, step=100.0)
+        belanja = b.number_input("Total purchases", 0.0, value=500.0, step=100.0)
+        cicil = b.number_input("Installment purchases", 0.0, value=100.0, step=100.0)
+        trx = b.number_input("Purchase transactions", 0, value=8)
         tunai = b.number_input("Total cash advance", 0.0, value=0.0, step=100.0)
-        f_saldo = c.slider("Frekuensi saldo berubah", 0.0, 1.0, 1.0)
-        f_beli = c.slider("Frekuensi belanja", 0.0, 1.0, .5)
-        f_tunai = c.slider("Frekuensi cash advance", 0.0, 1.0, 0.0)
-        lunas = c.slider("Proporsi lunas penuh", 0.0, 1.0, 0.0)
-        kirim = st.form_submit_button("Petakan segmen", type="primary")
+        f_saldo = c.slider("Balance frequency", 0.0, 1.0, 1.0)
+        f_beli = c.slider("Purchase frequency", 0.0, 1.0, .5)
+        f_tunai = c.slider("Cash advance frequency", 0.0, 1.0, 0.0)
+        lunas = c.slider("Full payment ratio", 0.0, 1.0, 0.0)
+        kirim = st.form_submit_button("Assign segment", type="primary")
     if kirim:
         if cicil > belanja:
-            st.error("Belanja cicilan tidak boleh melebihi total belanja.")
+            st.error("Installment purchases cannot exceed total purchases.")
         elif (belanja > 0) != (trx > 0):
-            st.error("Total belanja dan jumlah transaksi harus sama-sama nol atau sama-sama terisi.")
+            st.error("Total purchases and transaction count must both be zero or both be positive.")
         else:
             baru = pd.DataFrame([{
                 "BALANCE": saldo, "BALANCE_FREQUENCY": f_saldo, "CREDIT_LIMIT": limit,
@@ -1121,7 +1121,7 @@ def hal_nasabah():
             s = M["nama"][int(M["km"].predict(z_baru)[0])]
             jarak_terdekat = np.linalg.norm(Z - z_baru[0], axis=1)
             tetangga_dalam_eps = int((jarak_terdekat <= M["eps"]).sum())
-            status_anomali = "Normal (dalam inti padat)" if tetangga_dalam_eps >= M["min_samples"] else "Perhatian (indikasi noise DBSCAN)"
+            status_anomali = "Normal (within dense core)" if tetangga_dalam_eps >= M["min_samples"] else "Heads up (flagged as DBSCAN noise)"
             k1, k2 = st.columns([1.2, 1.8])
             with k1:
                 st.markdown(kartu_kredit_html(
@@ -1134,36 +1134,36 @@ def hal_nasabah():
                     catatan=SEGMEN[s]["tier"],
                 ), unsafe_allow_html=True)
             with k2:
-                st.success(f"**{s}** · Status kepadatan: **{status_anomali}**\n\n{SEGMEN[s]['ciri']}\n\nSaran: {SEGMEN[s]['aksi']}")
-                st.caption("Indikatif saja: dataset tidak memiliki label gagal bayar.")
+                st.success(f"**{s}** · Density status: **{status_anomali}**\n\n{SEGMEN[s]['ciri']}\n\nSuggestion: {SEGMEN[s]['aksi']}")
+                st.caption("Indicative only: the dataset does not contain default labels.")
 
 
-# ================================================================ KESIMPULAN
+# ================================================================ CONCLUSION
 def hal_kesimpulan():
-    st.header("Kesimpulan")
+    st.header("Conclusion")
     insight("kesimpulan")
-    bagian("Strategi", "Rekomendasi per segmen")
+    bagian("Strategy", "Recommendations per segment")
     for kolom, s in zip(st.columns(len(urutan)), urutan):
         kolom.markdown(
             f"<div class='ins' style='border-left-color:{warna[s]};min-height:245px;padding:16px'>"
             f"<div style='font-size:.68rem;letter-spacing:.18em;color:#9CA3B2;font-weight:700'>{SEGMEN[s]['tier']}</div>"
             f"<b>{s}</b><h2 style='margin:4px 0'>{jumlah[s] / len(df):.1%}</h2><p>{SEGMEN[s]['aksi']}</p></div>",
             unsafe_allow_html=True)
-    bagian("Ekspor", "Unduh data")
+    bagian("Export", "Download data")
     a, b = st.columns(2)
     jenis = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    a.download_button("⬇ Dataset bersih (.xlsx)", ke_excel(M["bersih"]), "dataset_bersih_credit_card.xlsx", jenis)
-    b.download_button("⬇ Hasil segmentasi + DBSCAN (.xlsx)", ke_excel(df), "hasil_segmentasi_credit_card.xlsx", jenis)
+    a.download_button("⬇ Cleaned dataset (.xlsx)", ke_excel(M["bersih"]), "cleaned_credit_card_dataset.xlsx", jenis)
+    b.download_button("⬇ Segmentation + DBSCAN results (.xlsx)", ke_excel(df), "credit_card_segmentation_results.xlsx", jenis)
 
 
 HALAMAN = [
-    st.Page(hal_beranda, title="Beranda", default=True),
+    st.Page(hal_beranda, title="Home", default=True),
     st.Page(hal_data, title="Data", url_path="data"),
-    st.Page(hal_eda, title="Eksplorasi", url_path="eksplorasi"),
-    st.Page(hal_fitur, title="Fitur & PCA", url_path="fitur"),
-    st.Page(hal_model, title="Klaster & Model", url_path="model"),
-    st.Page(hal_segmen, title="Profil Segmen", url_path="segmen"),
-    st.Page(hal_nasabah, title="Nasabah", url_path="nasabah"),
-    st.Page(hal_kesimpulan, title="Kesimpulan", url_path="kesimpulan"),
+    st.Page(hal_eda, title="Exploration", url_path="exploration"),
+    st.Page(hal_fitur, title="Features & PCA", url_path="features"),
+    st.Page(hal_model, title="Clusters & Models", url_path="model"),
+    st.Page(hal_segmen, title="Segment Profiles", url_path="segments"),
+    st.Page(hal_nasabah, title="Customers", url_path="customers"),
+    st.Page(hal_kesimpulan, title="Conclusion", url_path="conclusion"),
 ]
 st.navigation(HALAMAN, position="top").run()
